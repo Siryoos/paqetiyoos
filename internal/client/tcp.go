@@ -2,11 +2,15 @@ package client
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"paqet/internal/flog"
 	"paqet/internal/protocol"
 	"paqet/internal/tnet"
 )
+
+const connectAckTimeout = 12 * time.Second
 
 func (c *Client) TCP(ctx context.Context, addr string) (tnet.Strm, error) {
 	strm, err := c.newStrm(ctx)
@@ -24,12 +28,31 @@ func (c *Client) TCP(ctx context.Context, addr string) (tnet.Strm, error) {
 		return nil, err
 	}
 
-	p := protocol.Proto{Type: protocol.PTCP, Addr: tAddr}
+	ack := c.cfg.Transport.ConnectAck
+	typ := protocol.PTCP
+	if ack {
+		typ = protocol.PTCPA
+	}
+	p := protocol.Proto{Type: typ, Addr: tAddr}
 	err = p.Write(strm)
 	if err != nil {
 		flog.Debugf("failed to write TCP protocol for %s on stream %d: %v", addr, strm.SID(), err)
 		strm.Close()
 		return nil, err
+	}
+	if ack {
+		// server dials with an 8s timeout; allow for transport RTT on top
+		strm.SetReadDeadline(time.Now().Add(connectAckTimeout))
+		var a protocol.Proto
+		if err := a.Read(strm); err != nil {
+			strm.Close()
+			return nil, fmt.Errorf("connect ack: %w", err)
+		}
+		if a.Type != protocol.PACK || a.Status != 0 {
+			strm.Close()
+			return nil, fmt.Errorf("remote dial to %s failed", addr)
+		}
+		strm.SetReadDeadline(time.Time{})
 	}
 
 	flog.Debugf("TCP stream %d created for %s", strm.SID(), addr)

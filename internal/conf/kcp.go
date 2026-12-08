@@ -49,14 +49,14 @@ func (k *KCP) setDefaults(role string) {
 		if role == "server" {
 			k.Rcvwnd = 1024
 		} else {
-			k.Rcvwnd = 512
+			k.Rcvwnd = 1024
 		}
 	}
 	if k.Sndwnd == 0 {
 		if role == "server" {
 			k.Sndwnd = 1024
 		} else {
-			k.Sndwnd = 128
+			k.Sndwnd = 512
 		}
 	}
 

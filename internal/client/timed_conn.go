@@ -1,8 +1,6 @@
 package client
 
 import (
-	"time"
-
 	"paqet/internal/conf"
 	"paqet/internal/protocol"
 	"paqet/internal/tnet"
@@ -10,20 +8,7 @@ import (
 )
 
 type timedConn struct {
-	cfg    *conf.Conf
-	conn   tnet.Conn
-	expire time.Time
-}
-
-func newTimedConn(cfg *conf.Conf) (*timedConn, error) {
-	var err error
-	tc := timedConn{cfg: cfg}
-	tc.conn, err = tc.createConn()
-	if err != nil {
-		return nil, err
-	}
-
-	return &tc, nil
+	cfg *conf.Conf
 }
 
 func (tc *timedConn) createConn() (tnet.Conn, error) {
@@ -33,6 +18,7 @@ func (tc *timedConn) createConn() (tnet.Conn, error) {
 	}
 	err = tc.sendTCPF(conn)
 	if err != nil {
+		conn.Close()
 		return nil, err
 	}
 	return conn, nil
@@ -51,10 +37,4 @@ func (tc *timedConn) sendTCPF(conn tnet.Conn) error {
 		return err
 	}
 	return nil
-}
-
-func (tc *timedConn) close() {
-	if tc.conn != nil {
-		tc.conn.Close()
-	}
 }

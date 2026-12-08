@@ -49,6 +49,7 @@ server:
 transport:
   protocol: "kcp"  # Transport protocol (currently only "kcp" supported)
   conn: 1          # Number of connections (1-256, default: 1)
+  connect_ack: false  # true = wait for server to confirm the outbound dial (SOCKS5 replies become accurate). Requires server >= this release; enable only after upgrading servers.
 
 
   # KCP protocol settings
@@ -101,3 +102,7 @@ transport:
 # Use these only if you need FEC for very lossy networks:
 #   dshard: 10    # Data shards for FEC
 #   pshard: 3     # Parity shards for FEC
+
+# Optional Prometheus endpoint (loopback only; disabled when empty)
+metrics:
+  listen: ""   # e.g. "127.0.0.1:9100"

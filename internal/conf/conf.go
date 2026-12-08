@@ -19,6 +19,7 @@ type Conf struct {
 	Network   Network   `yaml:"network"`
 	Server    Server    `yaml:"server"`
 	Transport Transport `yaml:"transport"`
+	Metrics   Metrics   `yaml:"metrics"`
 }
 
 func LoadFromFile(path string) (*Conf, error) {
@@ -64,6 +65,7 @@ func (c *Conf) validate() error {
 	var allErrors []error
 
 	allErrors = append(allErrors, c.Log.validate()...)
+	allErrors = append(allErrors, c.Metrics.validate()...)
 	if c.Role == "client" && len(c.SOCKS5) == 0 && len(c.Forward) == 0 {
 		flog.Warnf("client mode enabled but no SOCKS5 or forward configurations found")
 	}

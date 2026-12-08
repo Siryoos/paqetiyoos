@@ -102,3 +102,7 @@ transport:
 # sudo iptables -t mangle -A OUTPUT -p tcp --sport 9999 --tcp-flags RST RST -j DROP
 #
 # Replace 9999 with your actual listen port.
+
+# Optional Prometheus endpoint (loopback only; disabled when empty)
+metrics:
+  listen: ""   # e.g. "127.0.0.1:9100"

@@ -1,0 +1,25 @@
+RESULT rtt=20ms loss=0.000 dir=up streams=1 goodput=43.71 Mbps
+RESULT rtt=20ms loss=0.000 dir=down streams=1 goodput=52.41 Mbps
+RESULT rtt=20ms loss=0.010 dir=up streams=1 goodput=30.59 Mbps
+RESULT rtt=20ms loss=0.010 dir=down streams=1 goodput=42.85 Mbps
+RESULT rtt=20ms loss=0.050 dir=up streams=1 goodput=16.08 Mbps
+RESULT rtt=20ms loss=0.050 dir=down streams=1 goodput=33.47 Mbps
+RESULT rtt=100ms loss=0.000 dir=up streams=1 goodput=10.58 Mbps
+RESULT rtt=100ms loss=0.000 dir=down streams=1 goodput=24.06 Mbps
+RESULT rtt=100ms loss=0.010 dir=up streams=1 goodput=8.21 Mbps
+RESULT rtt=100ms loss=0.010 dir=down streams=1 goodput=20.57 Mbps
+RESULT rtt=100ms loss=0.050 dir=up streams=1 goodput=5.62 Mbps
+RESULT rtt=100ms loss=0.050 dir=down streams=1 goodput=17.68 Mbps
+RESULT rtt=200ms loss=0.000 dir=up streams=1 goodput=5.80 Mbps
+RESULT rtt=200ms loss=0.000 dir=down streams=1 goodput=14.07 Mbps
+RESULT rtt=200ms loss=0.010 dir=up streams=1 goodput=4.35 Mbps
+RESULT rtt=200ms loss=0.010 dir=down streams=1 goodput=11.54 Mbps
+RESULT rtt=200ms loss=0.050 dir=up streams=1 goodput=3.07 Mbps
+RESULT rtt=200ms loss=0.050 dir=down streams=1 goodput=9.30 Mbps
+RESULT rtt=300ms loss=0.000 dir=up streams=1 goodput=3.95 Mbps
+RESULT rtt=300ms loss=0.000 dir=down streams=1 goodput=8.92 Mbps
+RESULT rtt=300ms loss=0.010 dir=up streams=1 goodput=2.97 Mbps
+RESULT rtt=300ms loss=0.010 dir=down streams=1 goodput=8.15 Mbps
+RESULT rtt=300ms loss=0.050 dir=up streams=1 goodput=2.12 Mbps
+RESULT rtt=300ms loss=0.050 dir=down streams=1 goodput=6.91 Mbps
+done

@@ -11,17 +11,28 @@ import (
 	"paqet/internal/tnet"
 )
 
-func (s *Server) handleTCPProtocol(ctx context.Context, strm tnet.Strm, p *protocol.Proto) {
+func (s *Server) handleTCPProtocol(ctx context.Context, strm tnet.Strm, p *protocol.Proto, ack bool) {
 	flog.Infof("accepted TCP stream %d: %s -> %s", strm.SID(), strm.RemoteAddr(), p.Addr.String())
-	s.handleTCP(ctx, strm, p.Addr.String())
+	s.handleTCP(ctx, strm, p.Addr.String(), ack)
 }
 
-func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string) {
+func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string, ack bool) {
 	dialer := &net.Dialer{Timeout: 8 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		flog.Errorf("failed to establish TCP connection to %s for stream %d: %v", addr, strm.SID(), err)
+		if ack {
+			a := protocol.Proto{Type: protocol.PACK, Status: 1}
+			a.Write(strm)
+		}
 		return
+	}
+	if ack {
+		a := protocol.Proto{Type: protocol.PACK}
+		if err := a.Write(strm); err != nil {
+			conn.Close()
+			return
+		}
 	}
 	defer func() {
 		conn.Close()

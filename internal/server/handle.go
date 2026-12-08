@@ -37,7 +37,9 @@ func (s *Server) handleStrm(ctx context.Context, strm tnet.Strm) {
 	case protocol.PTCPF:
 		s.handleTCPF(strm, &p)
 	case protocol.PTCP:
-		s.handleTCPProtocol(ctx, strm, &p)
+		s.handleTCPProtocol(ctx, strm, &p, false)
+	case protocol.PTCPA:
+		s.handleTCPProtocol(ctx, strm, &p, true)
 	case protocol.PUDP:
 		s.handleUDPProtocol(ctx, strm, &p)
 	default:

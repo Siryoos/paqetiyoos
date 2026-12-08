@@ -21,6 +21,10 @@ const (
 	PTCPF PType = 0x03
 	PTCP  PType = 0x04
 	PUDP  PType = 0x05
+	// PTCPA is PTCP that the server answers with a PACK once the outbound
+	// dial has succeeded or failed (opt-in; servers older than v1.1 reject it).
+	PTCPA PType = 0x06
+	PACK  PType = 0x07
 )
 
 const (
@@ -47,6 +51,8 @@ type Proto struct {
 	Type PType
 	Addr *tnet.Addr
 	TCPF []conf.TCPF
+	// Status is the PACK result: 0 = connected, non-zero = dial failed.
+	Status byte
 }
 
 func encodeTCPF(f conf.TCPF) uint16 {
@@ -104,7 +110,10 @@ func (p *Proto) Write(w io.Writer) error {
 	case PPING, PPONG:
 		// no body
 
-	case PTCP, PUDP:
+	case PACK:
+		body = append(body, p.Status)
+
+	case PTCP, PTCPA, PUDP:
 		if p.Addr == nil {
 			return errors.New("protocol: address required")
 		}
@@ -157,7 +166,7 @@ func (p *Proto) Read(r io.Reader) error {
 		return fmt.Errorf("protocol: unsupported version 0x%02x (want 0x%02x)", hdr[1], VERSION)
 	}
 	p.Type = hdr[2]
-	p.Addr, p.TCPF = nil, nil
+	p.Addr, p.TCPF, p.Status = nil, nil, 0
 
 	n := int(binary.BigEndian.Uint16(hdr[3:]))
 	if n > maxBodyLen {
@@ -172,7 +181,14 @@ func (p *Proto) Read(r io.Reader) error {
 	case PPING, PPONG:
 		return nil
 
-	case PTCP, PUDP:
+	case PACK:
+		if len(body) != 1 {
+			return errors.New("protocol: bad ack body")
+		}
+		p.Status = body[0]
+		return nil
+
+	case PTCP, PTCPA, PUDP:
 		if len(body) < 3 {
 			return errors.New("protocol: truncated address body")
 		}

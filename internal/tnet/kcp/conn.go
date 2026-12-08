@@ -42,6 +42,7 @@ func (c *Conn) Ping(wait bool) error {
 	}
 	defer strm.Close()
 	if wait {
+		strm.SetDeadline(time.Now().Add(pingTimeout))
 		p := protocol.Proto{Type: protocol.PPING}
 		err = p.Write(strm)
 		if err != nil {
@@ -57,6 +58,10 @@ func (c *Conn) Ping(wait bool) error {
 	}
 	return nil
 }
+
+const pingTimeout = 4 * time.Second
+
+func (c *Conn) Closed() bool { return c.Session == nil || c.Session.IsClosed() }
 
 func (c *Conn) Close() error {
 	var err error
