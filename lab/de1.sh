@@ -6,7 +6,7 @@
 # All three sit on an isolated docker bridge; tc-netem is applied ONLY to paqet's client<->server frames.
 # usage: de1.sh up | down | start | measure <label> <labtool args> | sample | exec <cli|srv|sink> cmd...
 set -euo pipefail
-IMG=${IMG:-paqet-lab:1}; NET=paqet-lab-net; SUB=172.29.77
+IMG=${IMG:-paqet-lab:5}; NET=paqet-lab-net; SUB=172.29.77
 : "${BIN:=/opt/bin/paqet-new}" "${RTT_MS:=20}" "${JITTER_MS:=0}" "${LOSS:=0}" "${RATE_UP:=100}" "${RATE_DOWN:=100}"
 : "${QLIM:=3000}" "${KEY:=lab-secret-key}" "${KCP_MODE:=fast}" "${CONN:=1}" "${BLOCK:=aes}"
 : "${COMPETE_CPU:=0.4}" "${COMPETE_MEM:=400}" "${OUT:=$HOME/paqet-lab-results}" "${EXTRA_TOP:=}" "${EXTRA_KCP:=}"
@@ -106,20 +106,34 @@ ticks() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); 
 throttled() { ex de1-srv awk '/nr_throttled|throttled_usec/{printf "%s=%s ",$1,$2}' /sys/fs/cgroup/cpu.stat; }
 rss_kb() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); do awk "/VmHWM/{print \$2}" /proc/$p/status; done | awk "{s+=\$1} END{print s+0}"'; }
 
+mscrape() { # container port -> "goroutines mallocs gc_cycles gc_pause_s heap_alloc_total fds tx_dropped"
+  ex "$1" bash -c "exec 3<>/dev/tcp/127.0.0.1/$2; printf 'GET /metrics HTTP/1.0\\r\\n\\r\\n' >&3; cat <&3" 2>/dev/null | awk '/^paqet_goroutines /{g=$2} /^paqet_heap_mallocs_total /{m=$2} /^paqet_gc_cycles_total /{c=$2} /^paqet_gc_pause_total_seconds /{p=$2} /^paqet_heap_alloc_bytes_total /{a=$2} /^paqet_process_open_fds /{f=$2} /^paqet_tx_queue_full_dropped_total /{t=$2} END{print g+0, m+0, c+0, p+0, a+0, f+0, t+0}'
+}
+gpeak() { # container port seconds -> peak goroutines sampled each second
+  local m=0 i g; for i in $(seq 1 $3); do g=$(mscrape $1 $2 | cut -d" " -f1); [ "${g:-0}" -gt "$m" ] && m=$g; sleep 1; done; echo $m
+}
+
 measure() {
   local label=$1; shift
+  local ms0 ml0 ms1 ml1; ms0=$(mscrape de1-srv 9101); ml0=$(mscrape lab-cli 9100)
+  if [ -n "${STRACE:-}" ]; then ex de1-srv bash -c "pid=\$(pgrep -f '[p]aqet-(base|new|rc) run -c' | head -1); nohup timeout ${STRACE} strace -c -f -p \$pid -o /tmp/strace.out >/dev/null 2>&1 &"; fi
   local c0 s0 c1 s1; c0=$(ticks lab-cli); s0=$(ticks de1-srv)
   local th0; th0=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
   local out; out=$(ex lab-cli /opt/bin/labtool fetch -target $SUB.4:7000 "$@")
   c1=$(ticks lab-cli); s1=$(ticks de1-srv)
   local th1; th1=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
-  python3 - "$label" "$out" "$(( c1 - c0 ))" "$(( s1 - s0 ))" "$(rss_kb lab-cli)" "$(rss_kb de1-srv)" "$(( th1 - th0 ))" <<'PY' | tee -a $OUT/de1-results.jsonl
+  ms1=$(mscrape de1-srv 9101); ml1=$(mscrape lab-cli 9100)
+  python3 - "$label" "$out" "$(( c1 - c0 ))" "$(( s1 - s0 ))" "$(rss_kb lab-cli)" "$(rss_kb de1-srv)" "$(( th1 - th0 ))" "$ms0" "$ms1" "$ml0" "$ml1" <<'PY' | tee -a $OUT/de1-results.jsonl
 import sys,json
-label,out,c,s,rc,rs,th=sys.argv[1:]; hz=100
+label,out,c,s,rc,rs,th,ms0,ms1,ml0,ml1=sys.argv[1:]; hz=100
+def dl(a,b):
+    a=[float(x) for x in a.split()]; b=[float(x) for x in b.split()]
+    return dict(goroutines_end=b[0], mallocs=b[1]-a[1], gc_cycles=b[2]-a[2], gc_pause_s=round(b[3]-a[3],4), alloc_bytes=b[4]-a[4], fds=b[5], tx_dropped=b[6]-a[6])
 r=json.loads(out); mbit=r["bytes"]*8/1e6
 r.update(label=label, cli_cpu_s=int(c)/hz, srv_cpu_s=int(s)/hz,
   cli_cpu_s_per_gbit=(int(c)/hz)/(mbit/1000) if mbit else None,
   srv_cpu_s_per_gbit=(int(s)/hz)/(mbit/1000) if mbit else None,
+  srv=dl(ms0,ms1), cli=dl(ml0,ml1),
   cli_rss_peak_mb=int(rc or 0)/1024, srv_rss_peak_mb=int(rs or 0)/1024, srv_throttled_periods=int(th))
 print(json.dumps(r))
 PY

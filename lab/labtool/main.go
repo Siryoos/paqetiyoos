@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"math/rand"
 	"net"
 	"os"
@@ -42,6 +43,9 @@ func main() {
 	duty := fs.Float64("duty", 0.4, "burn: total CPU cores worth of busy loop")
 	memMB := fs.Int("mem", 400, "burn: MB of resident memory to hold")
 	procs := fs.Int("procs", 2, "burn: goroutines")
+	udpN := fs.Int("n", 20000, "udpgen: datagrams to send")
+	udpSize := fs.Int("usize", 1200, "udpgen: datagram size (0 = random 64..1200)")
+	udpPPS := fs.Int("pps", 2000, "udpgen: packets per second")
 	fs.Parse(os.Args[2:])
 	switch cmd {
 	case "serve":
@@ -52,6 +56,10 @@ func main() {
 		rr(*socks, *target, *dur, *interval)
 	case "burn":
 		burn(*duty, *memMB, *procs)
+	case "udpecho":
+		udpEcho(*listen)
+	case "udpgen":
+		udpGen(*target, *udpN, *udpSize, *udpPPS, *dur)
 	}
 }
 
@@ -111,6 +119,17 @@ func stream(w io.Writer, n int64, seed int64) {
 
 func dialSocks(socks, target string, hdr []byte) (net.Conn, time.Duration, error) {
 	t0 := time.Now()
+	if socks == "direct" { // no proxy: dial the target itself (used to run TCP inside a WireGuard tunnel)
+		c, err := net.DialTimeout("tcp", target, 10*time.Second)
+		if err != nil {
+			return nil, 0, err
+		}
+		lat := time.Since(t0)
+		if hdr != nil {
+			c.Write(hdr)
+		}
+		return c, lat, nil
+	}
 	c, err := net.DialTimeout("tcp", socks, 5*time.Second)
 	if err != nil {
 		return nil, 0, err
@@ -288,4 +307,131 @@ func burn(duty float64, memMB, procs int) {
 		time.Sleep(time.Second)
 		mem[rand.Intn(len(mem))]++
 	}
+}
+
+// UDP datagram-semantics probe: [magic u32][seq u64][len u16][sendNs i64][pattern...]. The echo server returns each
+// datagram unchanged; the generator checks 1:1 boundaries, ordering, loss, duplication and per-packet RTT.
+const udpMagic = 0x50415131
+
+func udpEcho(addr string) {
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		panic(err)
+	}
+	buf := make([]byte, 65536)
+	for {
+		n, a, err := pc.ReadFrom(buf)
+		if err != nil {
+			continue
+		}
+		pc.WriteTo(buf[:n], a)
+	}
+}
+
+func udpGen(target string, n, size, pps int, dur time.Duration) {
+	conn, err := net.Dial("udp", target)
+	if err != nil {
+		panic(err)
+	}
+	type rec struct{ rtt float64 }
+	var mu sync.Mutex
+	var rtts []float64
+	var got, dup, reord, bad, big int64
+	seen := make(map[uint64]bool, n)
+	var maxSeq int64 = -1
+	done := make(chan struct{})
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			m, err := conn.Read(buf)
+			if err != nil {
+				close(done)
+				return
+			}
+			now := time.Now().UnixNano()
+			if m < 22 || binary.BigEndian.Uint32(buf[0:4]) != udpMagic {
+				mu.Lock()
+				bad++
+				mu.Unlock()
+				continue
+			}
+			seq := binary.BigEndian.Uint64(buf[4:12])
+			l := int(binary.BigEndian.Uint16(buf[12:14]))
+			ts := int64(binary.BigEndian.Uint64(buf[14:22]))
+			mu.Lock()
+			if l != m {
+				bad++ // datagram boundary violated (merged or split)
+			} else if seen[seq] {
+				dup++
+			} else {
+				seen[seq] = true
+				got++
+				if int64(seq) < maxSeq {
+					reord++
+				} else {
+					maxSeq = int64(seq)
+				}
+				rtts = append(rtts, float64(now-ts)/1e6)
+			}
+			mu.Unlock()
+		}
+	}()
+	rng := rand.New(rand.NewSource(7))
+	start := time.Now()
+	gap := time.Second / time.Duration(pps)
+	next := start
+	sent := 0
+	for i := 0; i < n || (dur > 0 && time.Since(start) < dur); i++ {
+		if dur > 0 && time.Since(start) >= dur {
+			break
+		}
+		sz := size
+		if sz == 0 {
+			sz = 64 + rng.Intn(1137)
+		}
+		if sz < 22 {
+			sz = 22
+		}
+		if sz > 65000 {
+			big++
+			sz = 65000
+		}
+		b := make([]byte, sz)
+		binary.BigEndian.PutUint32(b[0:4], udpMagic)
+		binary.BigEndian.PutUint64(b[4:12], uint64(i))
+		binary.BigEndian.PutUint16(b[12:14], uint16(sz))
+		binary.BigEndian.PutUint64(b[14:22], uint64(time.Now().UnixNano()))
+		for j := 22; j < sz; j++ {
+			b[j] = byte(i + j)
+		}
+		if _, err := conn.Write(b); err == nil {
+			sent++
+		}
+		next = next.Add(gap)
+		if d := time.Until(next); d > 0 {
+			time.Sleep(d)
+		}
+	}
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	var jit float64 // mean |rtt[i]-rtt[i-1]| in arrival order (RFC 3550 style, unsmoothed)
+	if len(rtts) > 1 {
+		var s float64
+		for i := 1; i < len(rtts); i++ {
+			s += math.Abs(rtts[i] - rtts[i-1])
+		}
+		jit = s / float64(len(rtts)-1)
+	}
+	sort.Float64s(rtts)
+	q := func(p float64) float64 {
+		if len(rtts) == 0 {
+			return 0
+		}
+		return rtts[int(p*float64(len(rtts)-1))]
+	}
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"sent": sent, "received": got, "loss_pct": 100 * float64(int64(sent)-got) / float64(max(sent, 1)),
+		"dup": dup, "reordered": reord, "boundary_violations": bad, "rtt_p50_ms": q(.5), "rtt_p95_ms": q(.95), "rtt_p99_ms": q(.99), "rtt_max_ms": q(1), "jitter_ms": jit,
+		"seconds": time.Since(start).Seconds()})
 }

@@ -256,3 +256,86 @@ func TestNoncesUnique(t *testing.T) {
 		})
 	}
 }
+
+// With the guard on, legitimate traffic (heavy duplication, loss) and fresh reconnects must be unaffected.
+func TestReplayGuardAllowsLegitimateTraffic(t *testing.T) {
+	for name, blk := range blocks(t) {
+		t.Run(name, func(t *testing.T) {
+			g := newReplayGuard(0, 0)
+			p := newSecPair(t, blk, g)
+			p.cliTap.dup = true
+			p.cliTap.mut = func(i int, b []byte) []byte {
+				if i%10 == 5 {
+					return nil // 10% loss => retransmissions
+				}
+				return b
+			}
+			payload := make([]byte, 1<<20)
+			rand.Read(payload)
+			if got := p.sendAndRead(t, payload); !bytes.Equal(got, payload) {
+				t.Fatal("legitimate traffic damaged by guard")
+			}
+			if g.Rejected != 0 {
+				t.Fatalf("guard rejected %d legitimate sessions", g.Rejected)
+			}
+			// Reconnects: fresh client sessions to the same listener (new random conv each) are all accepted.
+			for i := 0; i < 20; i++ {
+				cu, err := kcp.NewConn(p.srvAddr, blk, 0, 0, nil2(t))
+				if err != nil {
+					t.Fatal(err)
+				}
+				cu.Write([]byte{1})
+				select {
+				case <-p.acc:
+				case <-time.After(5 * time.Second):
+					t.Fatalf("reconnect %d not accepted", i)
+				}
+				cu.Close()
+			}
+			if g.Rejected != 0 {
+				t.Fatalf("reconnects rejected: %d", g.Rejected)
+			}
+		})
+	}
+}
+
+func nil2(t *testing.T) net.PacketConn {
+	c, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+// A server restart empties the memory-only cache: replay is possible again (documented limit),
+// while a legitimate client reconnecting after the restart still works.
+func TestReplayGuardServerRestartIsDocumentedLimit(t *testing.T) {
+	g := newReplayGuard(0, 0)
+	if !g.fresh(42) || g.fresh(42) {
+		t.Fatal("guard basic")
+	}
+	restarted := newReplayGuard(0, 0)
+	if !restarted.fresh(42) {
+		t.Fatal("new process must accept (cache is not persisted)")
+	}
+}
+
+// Memory stays bounded when an attacker (or a very busy server) pushes far more convs than the cache holds.
+func TestReplayGuardBoundedUnderExhaustion(t *testing.T) {
+	g := newReplayGuard(1024, time.Hour)
+	mix := func(i uint32) uint32 { return i * 2654435761 }
+	for i := uint32(0); i < 200000; i++ {
+		g.fresh(mix(i))
+	}
+	if len(g.seen) > 1024 || len(g.ring) > 1024 {
+		t.Fatalf("cache grew past its bound: map=%d ring=%d", len(g.seen), len(g.ring))
+	}
+	// recent entries are still protected, the oldest were evicted (documented trade-off)
+	if g.fresh(mix(199999)) {
+		t.Fatal("recent conv should still be remembered")
+	}
+	if !g.fresh(0) {
+		t.Fatal("oldest conv should have been evicted")
+	}
+}

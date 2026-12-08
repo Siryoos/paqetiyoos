@@ -1,6 +1,32 @@
-# Transport upgrade — first tranche: what was done, measured, and NOT done
+# Transport upgrade report (living document)
 
-Branch: `dev/transport-upgrade` (master untouched).
+Branch `dev/transport-upgrade`. Master untouched, nothing pushed or deployed. Last updated at commit `5d1868f` + working tree (see git log).
+
+## Completion checklist (evidence-backed; unchecked = not done)
+Legend: [x] done and verified, [~] partly, [ ] not done.
+
+- [x] Real-pcap lab (netns+veth+tc netem in a capped container on Homelab) — `lab/`, results in `docs/bench/`
+- [x] Baseline (master 625b549) vs new, full RTT×loss×direction grid, 3 reps — `docs/bench/lab-sweep1-real-pcap.jsonl`
+- [x] ENOBUFS root cause + fix — `internal/socket/txerr.go`, test `txerr_test.go`; before/after `docs/bench/lab-collapse-after-txfix.txt`
+- [x] Buffer×window matrix, 10 reps/config, after the fix — `docs/bench/2026-12-08/matrix.jsonl` (analysis below)
+- [x] 20 ms download regression root-caused — client `rcvwnd` 1024 (below); `reg20.jsonl`, `reg20b.jsonl`
+- [x] Old/new interoperability on the real path, sha256-verified — `interop.jsonl` (below)
+- [x] Replay / duplication / tamper / nonce tests + opt-in replay guard — `internal/tnet/kcp/security_test.go`, `replay_test.go`, `docs/SECURITY.md`
+- [x] Prometheus metrics (process, GC, allocs, server, autownd, TX queue, replay) — `internal/metrics`, `internal/server/stats.go`
+- [x] Alert rules pass `promtool check rules` (9 rules, Prometheus v2.55.1 on Homelab)
+- [~] Grafana dashboard JSON valid and metric names cross-checked against a live scrape — pending live scrape (`lab/check-metrics.py`)
+- [~] CI gates written (`.github/workflows/ci.yml`: gofmt, vet, race, fuzz, govulncheck, perf gate, artifact validation, build+sha256); perf gate ran locally (up 2.55×, down 1.30× vs old defaults); the workflow has not run on GitHub
+- [ ] Window-overshoot / retransmit / shaper-drop investigation (running: `lab/exp-overshoot.sh`)
+- [ ] Final default selection across the full grid (`lab/exp-final.sh`)
+- [ ] DE1-equivalent run (2 vCPU / 2 GB cgroup + competitor): throughput, CPU/Gbit, peak RSS, GC, goroutines, drops
+- [ ] CPU / alloc / mutex / syscall profiling of the real path; AF_PACKET and PGO benchmarks
+- [ ] FEC evaluation; wire-level pacing experiment
+- [ ] Reliability scenarios (concurrent, burst, idle, slow link, interruptions, route change, link flap, server restart, leak) — scripts ready (`lab/scenarios.sh`), not run
+- [ ] TCP-flags resend test (`lab/tcpf.sh`) — not run
+- [ ] Replay guard on the real path (compat with old clients, restart) — `lab/interop2.sh` ready, not run
+- [ ] Release candidate build + checks; 72 h soak (NOT STARTED)
+
+# Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)
 All numbers come from `internal/tnet/kcp/bench_test.go` (`PAQET_LAB=1 go test ./internal/tnet/kcp -run TestBaseline -v`).
