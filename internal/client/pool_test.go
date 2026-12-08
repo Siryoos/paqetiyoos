@@ -98,6 +98,27 @@ func TestFailedSessionIsReplacedAndRecovers(t *testing.T) {
 	}
 }
 
+// A failing ping must not tear down a session that still carries streams.
+func TestBusySessionSurvivesPingTimeouts(t *testing.T) {
+	fastTimers(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &fakeConn{}
+	c.pingErr.Store(errors.New("slow"))
+	s := &slot{id: 1, conn: c, dial: func() (tnet.Conn, error) { return &fakeConn{}, nil }}
+	s.active.Store(2)
+	hdone := make(chan struct{})
+	go func() { s.health(ctx); close(hdone) }()
+	time.Sleep(70 * time.Millisecond) // past failAfter, well under hardFailAfter
+	cancel()
+	<-hdone
+	if c.closed.Load() || s.Recoveries.Load() != 0 {
+		t.Fatal("busy session was replaced after only a few ping timeouts")
+	}
+	if s.St() != StateDegraded {
+		t.Fatalf("state=%v want degraded", s.St())
+	}
+}
+
 func TestOpenDoesNotSpinWhenAllDown(t *testing.T) {
 	fastTimers(t)
 	var dials atomic.Int32

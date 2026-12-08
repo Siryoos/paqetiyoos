@@ -59,6 +59,7 @@ func (c *Client) Start(ctx context.Context) error {
 			metrics.Gauge{Name: "paqet_session_state", Help: "0 healthy,1 degraded,2 recovering,3 failed", Labels: lb, Value: func() float64 { return float64(sl.St()) }},
 			metrics.Gauge{Name: "paqet_session_active_streams", Help: "open streams", Labels: lb, Value: func() float64 { return float64(sl.active.Load()) }},
 			metrics.Gauge{Name: "paqet_session_rtt_seconds", Help: "smoothed ping RTT", Labels: lb, Value: func() float64 { return float64(sl.rttNs.Load()) / 1e9 }},
+			metrics.Gauge{Name: "paqet_session_streams_killed_total", Help: "streams open when their session was replaced", Labels: lb, Value: func() float64 { return float64(sl.StreamsKilled.Load()) }},
 			metrics.Gauge{Name: "paqet_session_recoveries_total", Help: "completed recoveries", Labels: lb, Value: func() float64 { return float64(sl.Recoveries.Load()) }},
 			metrics.Gauge{Name: "paqet_session_last_recovery_seconds", Help: "duration of last recovery", Labels: lb, Value: func() float64 { return float64(sl.LastRecovery.Load()) / 1e9 }},
 		)

@@ -205,8 +205,12 @@ func TestBaseline(t *testing.T) {
 		t.Skip("set PAQET_LAB=1")
 	}
 	var grid []scenario
-	for _, rtt := range []time.Duration{20, 100, 200, 300} {
-		for _, loss := range []float64{0, 0.01, 0.05} {
+	rtts, losses := []time.Duration{20, 100, 200, 300}, []float64{0, 0.01, 0.05}
+	if os.Getenv("PAQET_GRID") == "small" {
+		rtts, losses = []time.Duration{20, 100, 200}, []float64{0, 0.01}
+	}
+	for _, rtt := range rtts {
+		for _, loss := range losses {
 			grid = append(grid, scenario{rtt: rtt * time.Millisecond, loss: loss, mbps: 100, size: 24 << 20, streams: 1})
 		}
 	}
@@ -239,4 +243,74 @@ func readAll(h io.Writer, r io.Reader) (int64, error) {
 			return n, err
 		}
 	}
+}
+
+// TestPingUnderLoad measures PING round-trip latency on the same session
+// while a bulk upload saturates a slow, lossy link (validates the health
+// policy: ping latency can exceed the ping timeout on a healthy busy session).
+func TestPingUnderLoad(t *testing.T) {
+	if os.Getenv("PAQET_LAB") == "" {
+		t.Skip("set PAQET_LAB=1")
+	}
+	prof := lab.Profile{Delay: 150 * time.Millisecond, Jitter: 15 * time.Millisecond, Loss: 0.05, Rate: 3 * 125000}
+	p := newPair(t, baseCfg("client"), baseCfg("server"), prof, prof)
+	defer p.close()
+	// echo server for ping streams
+	go func() {
+		for {
+			st, err := p.srv.AcceptStream()
+			if err != nil {
+				return
+			}
+			go func() {
+				b := make([]byte, 1)
+				if _, err := io.ReadFull(st, b); err != nil {
+					return
+				}
+				if b[0] == 'P' {
+					st.Write(b)
+					st.Close()
+					return
+				}
+				buf := make([]byte, 64<<10)
+				for {
+					if _, err := st.Read(buf); err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	bulk, _ := p.cli.OpenStream()
+	bulk.Write([]byte{'B'})
+	stop := make(chan struct{})
+	go func() {
+		buf := make([]byte, 32<<10)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if _, err := bulk.Write(buf); err != nil {
+				return
+			}
+		}
+	}()
+	var lats []time.Duration
+	for i := 0; i < 8; i++ {
+		time.Sleep(3 * time.Second)
+		t0 := time.Now()
+		st, _ := p.cli.OpenStream()
+		st.SetDeadline(time.Now().Add(60 * time.Second))
+		st.Write([]byte{'P'})
+		_, err := io.ReadFull(st, make([]byte, 1))
+		lats = append(lats, time.Since(t0))
+		if err != nil {
+			t.Logf("ping error: %v", err)
+		}
+		st.Close()
+	}
+	close(stop)
+	fmt.Printf("RESULT ping-under-load latencies: %v (pingTimeout=%v)\n", lats, pingTimeout)
 }

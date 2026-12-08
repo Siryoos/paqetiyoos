@@ -36,8 +36,9 @@ var (
 )
 
 const (
-	failAfter = 3 // consecutive failed pings before session is replaced
-	tcpfEvery = 6 // refresh TCP flags on the server every N health ticks
+	failAfter     = 3             // consecutive failed pings before session is replaced
+	hardFailAfter = 4 * failAfter // replace even a busy session after this many misses
+	tcpfEvery     = 6             // refresh TCP flags on the server every N health ticks
 )
 
 var ErrNoSession = errors.New("no healthy transport session available")
@@ -66,8 +67,9 @@ type slot struct {
 	fails      atomic.Int32
 	recovering atomic.Bool
 
-	Recoveries   atomic.Int64
-	LastRecovery atomic.Int64 // ns of most recent recovery duration
+	Recoveries    atomic.Int64
+	StreamsKilled atomic.Int64 // streams open when a session was replaced
+	LastRecovery  atomic.Int64 // ns of most recent recovery duration
 }
 
 func (s *slot) St() State { return State(s.state.Load()) }
@@ -187,8 +189,16 @@ func (s *slot) health(ctx context.Context) {
 		t0 := time.Now()
 		if err := c.Ping(true); err != nil {
 			n := s.fails.Add(1)
-			if n >= failAfter {
+			// A ping shares the KCP queue with bulk data, so on a slow link it can
+			// time out while the session is still moving data. Only replace a
+			// session that is idle (nothing to lose) or has been silent for a long
+			// time; smux keepalive and Closed() catch truly dead sessions.
+			act := s.active.Load()
+			if (n >= failAfter && act == 0) || n >= hardFailAfter {
+				s.StreamsKilled.Add(int64(act))
 				s.fail(ctx, err)
+			} else if n >= failAfter {
+				s.state.Store(int32(StateDegraded))
 			} else {
 				s.state.Store(int32(StateDegraded))
 			}
