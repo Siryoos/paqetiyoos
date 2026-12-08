@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"runtime"
 	"sort"
 	"strconv"
@@ -97,7 +98,7 @@ func CheckListen(addr string) error {
 	return nil
 }
 
-func Serve(ctx context.Context, addr string) error {
+func Serve(ctx context.Context, addr string, withPprof bool) error {
 	if err := CheckListen(addr); err != nil {
 		return err
 	}
@@ -112,6 +113,13 @@ func Serve(ctx context.Context, addr string) error {
 		rw.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		rw.Write([]byte(b.String()))
 	})
+	if withPprof {
+		mux.HandleFunc("/debug/pprof/", pprof.Index)
+		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	go func() { <-ctx.Done(); srv.Close() }()

@@ -45,7 +45,7 @@ func (l *Listener) Accept() (tnet.Conn, error) {
 		conn.Close()
 		return nil, fmt.Errorf("kcp: failed to create smux session: %w", err)
 	}
-	return &Conn{nil, conn, sess}, nil
+	return &Conn{nil, conn, sess, autoStop(conn, l.cfg)}, nil
 }
 
 func (l *Listener) Close() error {

@@ -28,7 +28,7 @@ var Cmd = &cobra.Command{
 		}
 		initialize(cfg)
 		if cfg.Metrics.Listen != "" {
-			if err := metrics.Serve(context.Background(), cfg.Metrics.Listen); err != nil {
+			if err := metrics.Serve(context.Background(), cfg.Metrics.Listen, cfg.Metrics.Pprof); err != nil {
 				log.Fatalf("failed to start metrics endpoint: %v", err)
 			}
 		}

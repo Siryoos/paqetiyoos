@@ -1,0 +1,28 @@
+{"dir":"down","conns":1,"ok":1,"fail":0,"bytes":100000000,"seconds":10.086262777,"goodput_mbps":79.31579988420125,"setup
+0:1 1796761332:3553 1796761333:8139 1796761334:8923 1796761335:8922 1796761336:8923 1796761337:8923 1796761338:8920 1796761339:8920 1796761340:8924 1796761341:8637 
+--- tc srv:
+ Sent 116046528 bytes 82797 pkt (dropped 758, overlimits 0 requeues 0) 
+--- srv snmp
+# TYPE paqet_kcp_in_segs counter
+paqet_kcp_in_segs 1629
+# TYPE paqet_kcp_out_segs counter
+paqet_kcp_out_segs 82793
+# TYPE paqet_kcp_retrans_segs counter
+paqet_kcp_retrans_segs 5280
+# TYPE paqet_kcp_fast_retrans_segs counter
+paqet_kcp_fast_retrans_segs 0
+# TYPE paqet_kcp_early_retrans_segs counter
+paqet_kcp_early_retrans_segs 0
+# TYPE paqet_kcp_lost_segs counter
+paqet_kcp_lost_segs 5280
+# TYPE paqet_kcp_repeat_segs counter
+paqet_kcp_repeat_segs 2
+--- logs
+2026-12-08 20:22:09.920 [INFO] server listening for packets on :9999
+2026-12-08 20:22:11.043 [INFO] accepted new connection from 10.9.0.1:37737 (local: %!s(<nil>))
+2026-12-08 20:22:11.998 [INFO] accepted TCP stream 5: 10.9.0.1:37737 -> 10.9.0.2:7000
+2026-12-08 20:22:13.044 [INFO] autownd: session window -> 2404 segments (srtt 204ms)
+2026-12-08 20:22:10.912 [INFO] client IPv4:10.9.0.1 IPv6:<nil> -> 10.9.0.2:9999 (1 connections)
+2026-12-08 20:22:10.912 [INFO] SOCKS5 server listening on 127.0.0.1:1080
+2026-12-08 20:22:11.882 [INFO] SOCKS5 accepted TCP connection 127.0.0.1:35456 -> 10.9.0.2:7000
+2026-12-08 20:22:12.913 [INFO] autownd: session window -> 2393 segments (srtt 203ms)

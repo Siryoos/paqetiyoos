@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# DE1-equivalent laboratory: runs on the Homelab HOST (needs docker only).
+#   de1-srv : paqet server, cgroup-limited to 2 vCPU / 2 GB RAM (+ optional competing workload inside the same cgroup)
+#   lab-cli : paqet client + SOCKS load generator   (separate cgroup)
+#   lab-sink: destination servers (outside the DE1 cgroup, as real internet destinations are)
+# All three sit on an isolated docker bridge; tc-netem is applied ONLY to paqet's client<->server frames.
+# usage: de1.sh up | down | start | measure <label> <labtool args> | sample | exec <cli|srv|sink> cmd...
+set -euo pipefail
+IMG=${IMG:-paqet-lab:1}; NET=paqet-lab-net; SUB=172.29.77
+: "${BIN:=/opt/bin/paqet-new}" "${RTT_MS:=20}" "${JITTER_MS:=0}" "${LOSS:=0}" "${RATE_UP:=100}" "${RATE_DOWN:=100}"
+: "${QLIM:=3000}" "${KEY:=lab-secret-key}" "${KCP_MODE:=fast}" "${CONN:=1}" "${BLOCK:=aes}"
+: "${COMPETE_CPU:=0.4}" "${COMPETE_MEM:=400}" "${OUT:=$HOME/paqet-lab-results}" "${EXTRA_TOP:=}" "${EXTRA_KCP:=}"
+mkdir -p "$OUT"
+ex() { local c=$1; shift; docker exec "$c" "$@"; }
+mac() { ex "$1" cat /sys/class/net/eth0/address; }
+
+down() { docker rm -f de1-srv lab-cli lab-sink >/dev/null 2>&1 || true; docker network rm $NET >/dev/null 2>&1 || true; }
+
+up() {
+  down
+  docker network create --internal --subnet $SUB.0/24 $NET >/dev/null
+  local common="--rm=false --network $NET --cap-add NET_ADMIN --cap-add NET_RAW --security-opt apparmor=unconfined --pids-limit 4096"
+  docker run -d --name de1-srv $common --ip $SUB.2 --cpus 2 --memory 2g --memory-swap 2g --cpuset-cpus ${DE1_CPUSET:-12-15} $IMG sleep infinity >/dev/null
+  docker run -d --name lab-cli $common --ip $SUB.3 --cpus 4 --memory 4g --memory-swap 4g --cpuset-cpus ${CLI_CPUSET:-16-19} $IMG sleep infinity >/dev/null
+  docker run -d --name lab-sink $common --ip $SUB.4 --cpus 2 --memory 2g --cpuset-cpus ${CLI_CPUSET:-16-19} $IMG sleep infinity >/dev/null
+  for c in de1-srv lab-cli; do
+    ex $c ethtool -K eth0 tso off gso off gro off >/dev/null 2>&1 || true
+  done
+  # keep the kernel out of the forged flows
+  ex de1-srv iptables -t raw -A PREROUTING -p tcp --dport 9999 -j NOTRACK
+  ex de1-srv iptables -t raw -A OUTPUT -p tcp --sport 9999 -j NOTRACK
+  ex de1-srv iptables -t mangle -A OUTPUT -p tcp --sport 9999 --tcp-flags RST RST -j DROP
+  ex lab-cli iptables -t mangle -A OUTPUT -p tcp --dport 9999 --tcp-flags RST RST -j DROP
+  ex lab-cli iptables -t mangle -A OUTPUT -p tcp --tcp-flags RST RST -j DROP
+  netem
+  ex lab-sink bash -c "nohup /opt/bin/labtool serve -listen $SUB.4:7000 >/tmp/serve.log 2>&1 &"
+}
+
+netem() { # shape only the paqet client<->server frames
+  local j=""; [ "$JITTER_MS" != 0 ] && j="${JITTER_MS}ms distribution normal"
+  local half=$(( RTT_MS / 2 ))
+  for side in cli:$SUB.2:$RATE_UP srv:$SUB.3:$RATE_DOWN; do
+    IFS=: read -r who peer rate <<<"$side"; local c=lab-cli; [ $who = srv ] && c=de1-srv
+    local r=""; [ "$rate" != 0 ] && r="rate ${rate}mbit"
+    ex $c tc qdisc del dev eth0 root 2>/dev/null || true
+    ex $c tc qdisc add dev eth0 root handle 1: prio bands 3 priomap 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+    ex $c tc qdisc add dev eth0 parent 1:3 handle 30: netem delay ${half}ms $j loss ${LOSS}% limit $QLIM $r
+    ex $c tc filter add dev eth0 protocol ip parent 1: prio 1 u32 match ip dst $peer/32 flowid 1:3
+  done
+}
+
+cfg() { # role snd rcv
+  cat <<Y
+transport:
+  protocol: kcp
+  conn: $CONN
+  kcp:
+    mode: $KCP_MODE
+    key: $KEY
+    block: $BLOCK
+${2:+    sndwnd: $2}
+${3:+    rcvwnd: $3}
+${MTU:+    mtu: $MTU}
+${DSHARD:+    dshard: $DSHARD}
+${PSHARD:+    pshard: $PSHARD}
+${SMUXBUF:+    smuxbuf: $SMUXBUF}
+${STREAMBUF:+    streambuf: $STREAMBUF}
+$EXTRA_KCP
+Y
+}
+
+start() {
+  local smac cmac; smac=$(mac de1-srv); cmac=$(mac lab-cli)
+  { cat <<Y
+role: server
+log: {level: ${LOG:-warn}}
+listen: {addr: ":9999"}
+network:
+  interface: eth0
+  ipv4: {addr: "$SUB.2:9999", router_mac: "$cmac"}
+Y
+    cfg srv "${SRV_SND:-}" "${SRV_RCV:-}"
+    echo 'metrics: {listen: "127.0.0.1:9101", pprof: true}'; echo "$EXTRA_TOP"; } | ex de1-srv bash -c 'cat > /tmp/srv.yaml'
+  { cat <<Y
+role: client
+log: {level: ${LOG:-warn}}
+socks5: [{listen: "127.0.0.1:1080"}]
+network:
+  interface: eth0
+  ipv4: {addr: "$SUB.3:0", router_mac: "$smac"}
+server: {addr: "$SUB.2:9999"}
+Y
+    cfg cli "${CLI_SND:-}" "${CLI_RCV:-}"
+    echo 'metrics: {listen: "127.0.0.1:9100", pprof: true}'; echo "$EXTRA_TOP"; } | ex lab-cli bash -c 'cat > /tmp/cli.yaml'
+  ex de1-srv sed -i -E '/^ *(sndwnd|rcvwnd): *$/d' /tmp/srv.yaml
+  ex lab-cli sed -i -E '/^ *(sndwnd|rcvwnd): *$/d' /tmp/cli.yaml
+  ex de1-srv bash -c "pkill -f 'labtool burn' || true; nohup $BIN run -c /tmp/srv.yaml >/tmp/srv.log 2>&1 &"
+  if [ "$COMPETE_CPU" != 0 ]; then ex de1-srv bash -c "nohup /opt/bin/labtool burn -duty $COMPETE_CPU -mem $COMPETE_MEM -procs 2 >/dev/null 2>&1 &"; fi
+  sleep 1
+  ex lab-cli bash -c "nohup $BIN run -c /tmp/cli.yaml >/tmp/cli.log 2>&1 &"
+  for i in $(seq 1 50); do ex lab-cli bash -c 'exec 3<>/dev/tcp/127.0.0.1/1080' 2>/dev/null && return 0; sleep 0.2; done
+  echo "client did not come up"; ex lab-cli cat /tmp/cli.log; ex de1-srv cat /tmp/srv.log; return 1
+}
+
+ticks() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); do read -r -a f < /proc/$p/stat; echo $(( ${f[13]} + ${f[14]} )); done | awk "{s+=\$1} END{print s+0}"'; }
+throttled() { ex de1-srv awk '/nr_throttled|throttled_usec/{printf "%s=%s ",$1,$2}' /sys/fs/cgroup/cpu.stat; }
+rss_kb() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); do awk "/VmHWM/{print \$2}" /proc/$p/status; done | awk "{s+=\$1} END{print s+0}"'; }
+
+measure() {
+  local label=$1; shift
+  local c0 s0 c1 s1; c0=$(ticks lab-cli); s0=$(ticks de1-srv)
+  local th0; th0=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
+  local out; out=$(ex lab-cli /opt/bin/labtool fetch -target $SUB.4:7000 "$@")
+  c1=$(ticks lab-cli); s1=$(ticks de1-srv)
+  local th1; th1=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
+  python3 - "$label" "$out" "$(( c1 - c0 ))" "$(( s1 - s0 ))" "$(rss_kb lab-cli)" "$(rss_kb de1-srv)" "$(( th1 - th0 ))" <<'PY' | tee -a $OUT/de1-results.jsonl
+import sys,json
+label,out,c,s,rc,rs,th=sys.argv[1:]; hz=100
+r=json.loads(out); mbit=r["bytes"]*8/1e6
+r.update(label=label, cli_cpu_s=int(c)/hz, srv_cpu_s=int(s)/hz,
+  cli_cpu_s_per_gbit=(int(c)/hz)/(mbit/1000) if mbit else None,
+  srv_cpu_s_per_gbit=(int(s)/hz)/(mbit/1000) if mbit else None,
+  cli_rss_peak_mb=int(rc or 0)/1024, srv_rss_peak_mb=int(rs or 0)/1024, srv_throttled_periods=int(th))
+print(json.dumps(r))
+PY
+}
+
+case "${1:-}" in
+  up) up; start ;;
+  down) down ;;
+  start) start ;;
+  netem) netem ;;
+  measure) shift; measure "$@" ;;
+  exec) shift; c=$1; shift; case $c in cli) c=lab-cli;; srv) c=de1-srv;; sink) c=lab-sink;; esac; ex $c "$@" ;;
+  *) echo "usage"; exit 2 ;;
+esac

@@ -20,8 +20,12 @@ type KCP struct {
 	MTU    int `yaml:"mtu"`
 	Rcvwnd int `yaml:"rcvwnd"`
 	Sndwnd int `yaml:"sndwnd"`
-	Dshard int `yaml:"dshard"`
-	Pshard int `yaml:"pshard"`
+	// AutoWndMbps > 0 enables adaptive window sizing toward this per-session
+	// throughput target (window = target*minRTT/MTU, bounded by AutoWndMax).
+	AutoWndMbps int `yaml:"autownd_mbps"`
+	AutoWndMax  int `yaml:"autownd_max"`
+	Dshard      int `yaml:"dshard"`
+	Pshard      int `yaml:"pshard"`
 
 	Block_ string `yaml:"block"`
 	Key    string `yaml:"key"`
@@ -67,6 +71,10 @@ func (k *KCP) setDefaults(role string) {
 	// 	k.Pshard = 3
 	// }
 
+	if k.AutoWndMbps > 0 && k.AutoWndMax == 0 {
+		k.AutoWndMax = 4096
+	}
+
 	if k.Block_ == "" {
 		k.Block_ = "aes"
 	}
@@ -103,6 +111,13 @@ func (k *KCP) validate() []error {
 	}
 	if k.Sndwnd < 1 || k.Sndwnd > 32768 {
 		errors = append(errors, fmt.Errorf("KCP sndwnd must be between 1-32768"))
+	}
+
+	if k.AutoWndMbps < 0 || k.AutoWndMbps > 10000 {
+		errors = append(errors, fmt.Errorf("KCP autownd_mbps must be 0-10000"))
+	}
+	if k.AutoWndMax < 0 || k.AutoWndMax > 32768 {
+		errors = append(errors, fmt.Errorf("KCP autownd_max must be 0-32768"))
 	}
 
 	validBlocks := []string{"aes", "aes-128", "aes-128-gcm", "aes-192", "salsa20", "blowfish", "twofish", "cast5", "3des", "tea", "xtea", "xor", "sm4", "none", "null"}
