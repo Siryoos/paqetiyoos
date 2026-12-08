@@ -314,3 +314,39 @@ func TestPingUnderLoad(t *testing.T) {
 	close(stop)
 	fmt.Printf("RESULT ping-under-load latencies: %v (pingTimeout=%v)\n", lats, pingTimeout)
 }
+
+// TestPerfGate is the CI performance-regression gate. It compares the shipped client
+// defaults against the previous release's defaults inside the same run, so absolute
+// runner speed cancels out. Enable with PAQET_PERF_GATE=1.
+func TestPerfGate(t *testing.T) {
+	if os.Getenv("PAQET_PERF_GATE") == "" {
+		t.Skip("set PAQET_PERF_GATE=1")
+	}
+	run := func(cliRcv, cliSnd int, upload bool) float64 {
+		best := 0.0
+		for i := 0; i < 3; i++ { // best of 3 keeps shared-runner noise out
+			c, s := baseCfg("client"), baseCfg("server")
+			c.Rcvwnd, c.Sndwnd = cliRcv, cliSnd
+			prof := lab.Profile{Delay: 50 * time.Millisecond, Jitter: 2 * time.Millisecond, Rate: 100 * 125000}
+			p := newPair(t, c, s, prof, prof)
+			d := transfer(t, p, 12<<20, 1, upload)
+			p.close()
+			if g := float64(12<<20) * 8 / d.Seconds() / 1e6; g > best {
+				best = g
+			}
+		}
+		return best
+	}
+	for _, dir := range []struct {
+		name   string
+		upload bool
+		min    float64
+	}{{"up", true, 1.5}, {"down", false, 0.95}} {
+		old := run(512, 128, dir.upload)  // previous release defaults
+		now := run(1024, 512, dir.upload) // current defaults (internal/conf/kcp.go)
+		t.Logf("PERFGATE dir=%s old=%.1f Mbps new=%.1f Mbps ratio=%.2f (min %.2f)", dir.name, old, now, now/old, dir.min)
+		if now/old < dir.min {
+			t.Errorf("%s regression: new defaults %.1f Mbps vs old %.1f (need >= %.2fx)", dir.name, now, old, dir.min)
+		}
+	}
+}

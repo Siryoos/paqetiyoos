@@ -8,6 +8,7 @@ import (
 	"github.com/xtaci/kcp-go/v5"
 
 	"paqet/internal/flog"
+	"paqet/internal/metrics"
 )
 
 // Adaptive window sizing.
@@ -128,12 +129,28 @@ func runAuto(c srtt, set func(w int), mtu, floor int, a autoCfg, stop <-chan str
 		}
 		cur = want
 		set(cur)
+		autoAdjustments.Add(1)
 		last = time.Now()
 	}
 }
 
 // startAuto wires runAuto to a kcp session; returns a stop func.
+var (
+	autoAdjustments atomic.Int64
+	autoMetricsOnce sync.Once
+)
+
+func registerAutoMetrics() {
+	autoMetricsOnce.Do(func() {
+		metrics.Register(
+			metrics.Gauge{Name: "paqet_autownd_adjustments_total", Help: "adaptive window changes applied", Value: func() float64 { return float64(autoAdjustments.Load()) }},
+			metrics.Gauge{Name: "paqet_autownd_budget_free_segments", Help: "unallocated adaptive-window segment budget", Value: func() float64 { return float64(globalBudget.left.Load()) }},
+		)
+	})
+}
+
 func startAuto(s *kcp.UDPSession, mtu, sndFloor, rcvFloor int, a autoCfg) func() {
+	registerAutoMetrics()
 	floor := min(sndFloor, rcvFloor)
 	stop := make(chan struct{})
 	var once sync.Once

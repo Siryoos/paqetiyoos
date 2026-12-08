@@ -26,6 +26,7 @@ func (s *Server) Start(ctx context.Context) error {
 		return fmt.Errorf("could not start KCP listener: %w", err)
 	}
 	s.listener = listener
+	registerStats()
 	flog.Infof("server listening for packets on :%d", s.cfg.Listen.Addr.Port)
 
 	go s.listen(ctx, listener)
@@ -47,7 +48,10 @@ func (s *Server) listen(ctx context.Context, listener tnet.Listener) {
 		}
 		flog.Infof("accepted new connection from %s (local: %s)", conn.RemoteAddr(), conn.LocalAddr())
 
+		statSessionsTotal.Add(1)
+		statSessionsActive.Add(1)
 		go func() {
+			defer statSessionsActive.Add(-1)
 			defer conn.Close()
 			defer s.listener.DeleteClientTCPF(conn.RemoteAddr())
 			s.handleConn(ctx, conn)

@@ -201,6 +201,7 @@ func one(socks, target, dir string, size int64, tot *atomic.Int64, mu *sync.Mute
 		return false
 	}
 	defer c.Close()
+	c.SetDeadline(time.Now().Add(opTimeout(size)))
 	mu.Lock()
 	*setups = append(*setups, float64(lat.Microseconds())/1000)
 	mu.Unlock()
@@ -226,6 +227,11 @@ func one(socks, target, dir string, size int64, tot *atomic.Int64, mu *sync.Mute
 	return string(got[:]) == string(want.Sum(nil))
 }
 
+// opTimeout bounds one transfer so blackholes show up as failures instead of hangs.
+func opTimeout(size int64) time.Duration {
+	return 45*time.Second + time.Duration(size/(64<<10))*time.Second/4
+}
+
 func rr(socks, target string, dur, interval time.Duration) {
 	var lats []float64
 	var fail int
@@ -244,6 +250,9 @@ func rr(socks, target string, dur, interval time.Duration) {
 			fail++
 		} else {
 			lats = append(lats, float64(time.Since(t0).Microseconds())/1000)
+		}
+		if os.Getenv("TIMELINE") != "" { // one line per probe: seconds since start, ok, latency ms
+			fmt.Fprintf(os.Stderr, "T %.2f %v %.1f\n", time.Since(end.Add(-dur)).Seconds(), err == nil, float64(time.Since(t0).Microseconds())/1000)
 		}
 		time.Sleep(interval)
 	}

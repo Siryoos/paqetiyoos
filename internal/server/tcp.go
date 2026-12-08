@@ -20,6 +20,7 @@ func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string, ack
 	dialer := &net.Dialer{Timeout: 8 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
+		statDialFailures.Add(1)
 		flog.Errorf("failed to establish TCP connection to %s for stream %d: %v", addr, strm.SID(), err)
 		if ack {
 			a := protocol.Proto{Type: protocol.PACK, Status: 1}

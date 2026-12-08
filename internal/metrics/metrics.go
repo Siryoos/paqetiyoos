@@ -34,10 +34,12 @@ var (
 func Register(g ...Gauge) { mu.Lock(); gauges = append(gauges, g...); mu.Unlock() }
 
 func snake(s string) string {
+	rs := []rune(s)
 	var b strings.Builder
-	for i, r := range s {
+	for i, r := range rs {
 		if r >= 'A' && r <= 'Z' {
-			if i > 0 {
+			// boundary: lower->Upper, or end of an acronym run (UPPER followed by Upper+lower)
+			if i > 0 && (rs[i-1] >= 'a' && rs[i-1] <= 'z' || (rs[i-1] >= 'A' && rs[i-1] <= 'Z' && i+1 < len(rs) && rs[i+1] >= 'a' && rs[i+1] <= 'z')) {
 				b.WriteByte('_')
 			}
 			r += 'a' - 'A'
@@ -66,6 +68,10 @@ func Render(w *strings.Builder) {
 	fmt.Fprintf(w, "# TYPE paqet_heap_alloc_bytes gauge\npaqet_heap_alloc_bytes %d\n", ms.HeapAlloc)
 	fmt.Fprintf(w, "# TYPE paqet_sys_bytes gauge\npaqet_sys_bytes %d\n", ms.Sys)
 	fmt.Fprintf(w, "# TYPE paqet_gc_pause_total_seconds counter\npaqet_gc_pause_total_seconds %g\n", float64(ms.PauseTotalNs)/1e9)
+	fmt.Fprintf(w, "# TYPE paqet_gc_cycles_total counter\npaqet_gc_cycles_total %d\n", ms.NumGC)
+	fmt.Fprintf(w, "# TYPE paqet_heap_mallocs_total counter\npaqet_heap_mallocs_total %d\n", ms.Mallocs)
+	fmt.Fprintf(w, "# TYPE paqet_heap_alloc_bytes_total counter\npaqet_heap_alloc_bytes_total %d\n", ms.TotalAlloc)
+	renderProcess(w)
 
 	mu.Lock()
 	gs := append([]Gauge(nil), gauges...)
@@ -74,7 +80,11 @@ func Render(w *strings.Builder) {
 	last := ""
 	for _, g := range gs {
 		if g.Name != last {
-			fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n", g.Name, g.Help, g.Name)
+			typ := "gauge"
+			if strings.HasSuffix(g.Name, "_total") {
+				typ = "counter"
+			}
+			fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n", g.Name, g.Help, g.Name, typ)
 			last = g.Name
 		}
 		if g.Labels != "" {

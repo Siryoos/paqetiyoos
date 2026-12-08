@@ -24,8 +24,11 @@ type KCP struct {
 	// throughput target (window = target*minRTT/MTU, bounded by AutoWndMax).
 	AutoWndMbps int `yaml:"autownd_mbps"`
 	AutoWndMax  int `yaml:"autownd_max"`
-	Dshard      int `yaml:"dshard"`
-	Pshard      int `yaml:"pshard"`
+	// ReplayGuard (server) rejects sessions whose random KCP conv ID was already seen in the
+	// last hour, defeating replay of captured sessions. Wire-compatible; opt-in.
+	ReplayGuard bool `yaml:"replay_guard"`
+	Dshard      int  `yaml:"dshard"`
+	Pshard      int  `yaml:"pshard"`
 
 	Block_ string `yaml:"block"`
 	Key    string `yaml:"key"`
