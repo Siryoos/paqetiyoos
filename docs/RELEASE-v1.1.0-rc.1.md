@@ -16,8 +16,8 @@
 |---|---|---|
 | gofmt, go vet | pass | Homelab container, tree of the RC commit |
 | `go test -race ./...` | pass (all packages with tests) | same run |
-| Fuzz targets | NOT run in this pass | CI job exists; not executed anywhere yet |
-| govulncheck | NOT run: `go install` failed in the lab container | CI job exists; not executed anywhere yet |
+| Fuzz `FuzzRead` (protocol), 60 s | pass: 2.2M execs, no crash | Homelab container; the CI job (30 s) has not run on GitHub |
+| govulncheck v1.10.0 | pass: no vulnerabilities found (go1.27.5, module deps of the RC commit) | Homelab container |
 | GitHub Actions workflow | NOT run (nothing pushed) | `.github/workflows/ci.yml` |
 | Compatibility with old server/client, replay guard, connect_ack | pass | report 2.4, 2.11 |
 | Security tests | pass | `docs/SECURITY.md`, report 2.5 |
@@ -26,7 +26,7 @@
 | Dashboard/alerts vs live scrape; promtool | pass | report checklist |
 | Alloc/mutex profiles, AF_PACKET, FEC | NOT done | report checklist |
 
-Because fuzz, govulncheck and the GitHub CI run have not happened, this RC has NOT passed all of its own gates. It is a candidate for the lab soak only.
+Remaining open gates: the GitHub Actions run, alloc/mutex profiles, AF_PACKET and FEC evaluation, and the soak itself. This RC is a candidate for the lab soak only; it is not approved for deployment.
 
 ## Behaviour changes vs v1.0.0-alpha.21
 - ENOBUFS from `pcap_sendpacket` is treated as loss with bounded backoff (previously fatal, which the DE1-equivalent lab reproduced as stream failures).
