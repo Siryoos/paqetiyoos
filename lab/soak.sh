@@ -32,14 +32,15 @@ r.update(label=l,t=int(time.time())); print(json.dumps(r))
 PY
 }
 netem_set() { RTT_MS=93 LOSS=$1 "$D/de1.sh" netem; }
-srv_restart() { ex de1-srv bash -c "pkill -f '[p]aqet-rc run -c /tmp/srv.yaml'; sleep 2; nohup $BIN run -c /tmp/srv.yaml >>/tmp/srv.log 2>&1 &"; }
+srv_restart() { # pkill -x (exact process name): a pkill -f pattern also matches this very bash -c line and kills it before the server restarts
+  ex de1-srv bash -c "pkill -x paqet-rc; sleep 2; nohup $BIN run -c /tmp/srv.yaml >>/tmp/srv.log 2>&1 &"; sleep 1; ex de1-srv pgrep -x paqet-rc >/dev/null || ev SERVER_RESTART_FAILED; }
 check_alive_proc() { for c in de1-srv lab-cli; do ex $c pgrep -f '[p]aqet-rc run -c' >/dev/null || { ev PROCESS_DEAD $c; return 1; }; done; }
 driver() {
   ev START "hours=$(cat $SOAK_DIR/hours)"
   "$D/de1.sh" up >> $SOAK_DIR/driver.log 2>&1 || { ev SETUP_FAILED; touch $SOAK_DIR/STOPPED; return; }
   ex de1-srv /opt/bin/paqet-rc version | head -3 | tr '\n' ' ' > $SOAK_DIR/binary.txt; ex de1-srv sha256sum /opt/bin/paqet-rc >> $SOAK_DIR/binary.txt
   sampler & SPID=$!
-  cyc=0
+  cyc=${CYC0:-0}   # CYC0 only for targeted smoke tests
   while alive; do
     cyc=$((cyc+1)); ev CYCLE "$cyc"
     check_alive_proc || { ev ABORT_PROCESS_DEAD "cycle $cyc"; break; }
