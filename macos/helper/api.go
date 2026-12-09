@@ -314,8 +314,19 @@ func (s *Supervisor) selftest() map[string]any {
 	add("tunnel_interface_up", strings.Contains(out, "UP"), tunName)
 	rules, _ := run("/sbin/pfctl", "-a", anchorName, "-sr")
 	add("pf_anchor_loaded", strings.Contains(rules, "flags R/R"), fmt.Sprintf("%d rules", strings.Count(rules, "\n")))
+	wired, mainRules, _ := anchorWired()
+	wd := "main ruleset does NOT evaluate the anchor"
+	if wired {
+		wd = "main ruleset evaluates the anchor"
+	}
+	add("pf_anchor_wired", wired, fmt.Sprintf("%s (%d main rules)", wd, strings.Count(mainRules, "\n")))
+	info, _ := run("/sbin/pfctl", "-s", "info")
+	add("pf_enabled", strings.Contains(info, "Status: Enabled"), "pf must be enabled for any anchor rule to apply")
 	if loadSettings().KillSwitch {
-		add("kill_switch_scoped", strings.Contains(rules, "group "+egressGroup) && !strings.Contains(rules, "user 0") && !strings.Contains(rules, "user = 0"), "pass limited to group "+egressGroup)
+		gid := gidFn()
+		groupShown := strings.Contains(rules, "group "+egressGroup) || (gid > 0 && strings.Contains(rules, fmt.Sprintf("group %d", gid)))
+		add("kill_switch_scoped", groupShown && !strings.Contains(rules, "user 0") && !strings.Contains(rules, "user = 0"),
+			fmt.Sprintf("egress pass limited to group %s (gid %d), never user 0", egressGroup, gid))
 	}
 	pr := probeFn("")
 	add("exit_ip_via_engine", pr.IP != "", fmt.Sprintf("%s %s %.0f ms %s", pr.IP, pr.Country, pr.LatencyMs, pr.Error))

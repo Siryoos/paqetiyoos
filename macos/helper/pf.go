@@ -36,10 +36,47 @@ func pfRules(server netip.Addr, serverPort string, localPort int, killSwitch boo
 	return b.String()
 }
 
+// anchorWired reports whether the main pf ruleset actually evaluates our
+// anchor (directly or through the com.apple wildcard that /etc/pf.conf uses).
+// An anchor that nothing references is dead: its rules are never consulted.
+func anchorWired() (wired bool, mainRules string, err error) {
+	out, err := run("/sbin/pfctl", "-sr")
+	if err != nil {
+		return false, out, err
+	}
+	return strings.Contains(out, anchorName) || strings.Contains(out, "com.apple/*"), out, nil
+}
+
+// ensureAnchorWired closes the "loaded but never evaluated" hole: on a stock
+// Mac pf is disabled and no ruleset is loaded into the kernel, so loading only
+// our anchor would leave the kill switch silently ineffective. If the kernel
+// has no main ruleset at all, the system default /etc/pf.conf is loaded (which
+// wires com.apple/*); any custom ruleset that does not evaluate the anchor is
+// the user's and is never overwritten - connecting fails instead.
+func ensureAnchorWired() error {
+	wired, mainRules, err := anchorWired()
+	if err != nil {
+		return fmt.Errorf("pfctl -sr: %v", err)
+	}
+	if wired {
+		return nil
+	}
+	if strings.TrimSpace(mainRules) != "" {
+		return fmt.Errorf("pf already has a custom ruleset that does not evaluate %q; refusing to overwrite it (add the anchor or disable pf)", anchorName)
+	}
+	if out, err := run("/sbin/pfctl", "-f", "/etc/pf.conf"); err != nil {
+		return fmt.Errorf("pfctl -f /etc/pf.conf: %v: %s", err, strings.TrimSpace(out))
+	}
+	return nil
+}
+
 // pfLoad installs the anchor rules (in a file under runDir, root-only) and takes
 // one enable-reference if the caller has none. It returns the token to keep.
 func pfLoad(rules, token string) (string, error) {
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		return token, err
+	}
+	if err := ensureAnchorWired(); err != nil {
 		return token, err
 	}
 	f, err := os.CreateTemp(runDir, "pf-*.conf")

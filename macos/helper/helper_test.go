@@ -177,3 +177,44 @@ func TestProfileValidation(t *testing.T) {
 		}
 	}
 }
+
+// An anchor that the main ruleset does not evaluate is dead (the kill switch
+// would silently do nothing). The stock ruleset may be loaded; a custom one is
+// never overwritten.
+func TestEnsureAnchorWired(t *testing.T) {
+	for _, tc := range []struct {
+		name, main string
+		wantLoad   bool
+		wantErr    bool
+	}{
+		{"wildcard already wired", "anchor \"com.apple/*\" all\n", false, false},
+		{"direct anchor wired", "anchor \"com.apple/paqetiyoos\" all\n", false, false},
+		{"empty ruleset loads stock", "", true, false},
+		{"custom ruleset refused", "block in all\n", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupFake(t)
+			loaded := false
+			fake := run
+			run = func(name string, args ...string) (string, error) {
+				if strings.HasSuffix(name, "pfctl") {
+					switch strings.Join(args, " ") {
+					case "-sr":
+						return tc.main, nil
+					case "-f /etc/pf.conf":
+						loaded = true
+						return "", nil
+					}
+				}
+				return fake(name, args...)
+			}
+			err := ensureAnchorWired()
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err=%v wantErr=%v", err, tc.wantErr)
+			}
+			if loaded != tc.wantLoad {
+				t.Fatalf("loaded=%v want %v", loaded, tc.wantLoad)
+			}
+		})
+	}
+}
