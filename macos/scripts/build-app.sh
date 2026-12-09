@@ -16,17 +16,24 @@ if [ ! -x "$V/sing-box" ]; then
   tar -xzf "$V/sb.tgz" -C "$V" --strip-components=1 --include='*/sing-box' --include='*/LICENSE'
 fi
 [ -f "$V/LICENSE" ] && cp "$V/LICENSE" "$V/sing-box.LICENSE"
-# 2. rule sets (verified header; fresh copy each build, hashes recorded below)
+# 2. rule sets (pinned sha256 from THIRD_PARTY.lock; fresh copy each build, hashes recorded below)
 mkdir -p "$V/rules"
 for f in geoip-ir geosite-ir; do
   curl -sf -o "$V/rules/$f.srs" "https://raw.githubusercontent.com/Chocolate4U/Iran-sing-box-rules/rule-set/$f.srs"
   [ "$(head -c3 "$V/rules/$f.srs")" = SRS ] || { echo "bad rule set $f"; exit 1; }
+  pin_var=iran_rules_sha256_$(echo "$f" | tr '-' '_')
+  pin=${!pin_var}
+  [ "$(shasum -a 256 "$V/rules/$f.srs" | cut -d' ' -f1)" = "$pin" ] || {
+    echo "rule set $f changed upstream (pin $pin); review it and bump $pin_var in macos/THIRD_PARTY.lock"; exit 1; }
 done
 
 # 3. Go binaries (engine needs cgo/libpcap, present in the macOS SDK)
+# -buildvcs=false: git metadata (revision/time/dirty flag) must not leak into
+# the binaries - version and commit are already in -ldflags - so the same tree
+# builds bit-identically.
 LD="-s -w -X main.version=$VER+$COMMIT"
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -trimpath -ldflags "$LD" -o "$D/paqetiyoos" ./cmd
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$LD" -o "$D/paqetiyoos-helper" ./macos/helper
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -buildvcs=false -trimpath -ldflags "$LD" -o "$D/paqetiyoos" ./cmd
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "$LD" -o "$D/paqetiyoos-helper" ./macos/helper
 
 # 4. SwiftUI app
 ( cd "$M/App" && swift build -c release --product Paqetiyoos )

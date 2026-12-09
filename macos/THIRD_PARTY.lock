@@ -5,3 +5,7 @@ sing_box_url=https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing
 sing_box_tarball_sha256=89026ec3dc441b8d0c78f2ca80c7d01629e89b389324eec21d1273902ce564f6
 sing_box_license="GPL-3.0-or-later with SagerNet naming clause: https://github.com/SagerNet/sing-box/blob/dev-next/LICENSE"
 iran_rules_repo="https://github.com/Chocolate4U/Iran-sing-box-rules (branch rule-set, GPL-3.0)"
+# Build inputs are pinned: the build fails when upstream changes a rule set, so a
+# changed file is reviewed (it feeds a root routing engine) and explicitly bumped.
+iran_rules_sha256_geoip_ir=a0435c373f6ea6348de653f38104002d8e99e8ad8925906acb6850675bf7501d
+iran_rules_sha256_geosite_ir=59ad4f15d78b27017315da1de79ebb3250ad1ba7a870b2424319285f7864cbe0

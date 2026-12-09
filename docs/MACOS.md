@@ -43,6 +43,7 @@ separate child process of the helper. Overhead: ~29 MB download, ~80 MB binary, 
 run, see "Not yet verified"). Lifecycle: started/stopped by the helper only; killed on disconnect, quit, helper stop, and uninstall.
 Iranian rule sets: `Chocolate4U/Iran-sing-box-rules` (`geoip-ir.srs`, `geosite-ir.srs`, GPL-3.0, updated 2026-12-08 when pinned); the app
 downloads updates, checks the `SRS` header and size, then swaps atomically; the last good copy is kept. Hashes are recorded.
+Build inputs are pinned by sha256 in `macos/THIRD_PARTY.lock`: a changed upstream rule set fails the build until it is reviewed and the pin is bumped.
 
 ## Routing policy (first match wins; `macos/helper/singbox.go`)
 
