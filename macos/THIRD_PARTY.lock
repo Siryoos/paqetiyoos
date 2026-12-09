@@ -1,0 +1,7 @@
+# Pinned third-party components bundled by macos/scripts/build-app.sh (sourced by bash).
+# The build fails if a checksum does not match.
+sing_box_version=1.14.8
+sing_box_url=https://github.com/SagerNet/sing-box/releases/download/v1.14.8/sing-box-1.14.8-darwin-arm64.tar.gz
+sing_box_tarball_sha256=89026ec3dc441b8d0c78f2ca80c7d01629e89b389324eec21d1273902ce564f6
+sing_box_license="GPL-3.0-or-later with SagerNet naming clause: https://github.com/SagerNet/sing-box/blob/dev-next/LICENSE"
+iran_rules_repo="https://github.com/Chocolate4U/Iran-sing-box-rules (branch rule-set, GPL-3.0)"

@@ -158,7 +158,8 @@ func (s *Supervisor) loop(c chan struct{}) {
 			s.logf("error", "connect failed: %v", err)
 			s.failHint(err)
 			s.teardown(false)
-			if !st.AutoReconnect {
+			if !st.AutoReconnect || strings.Contains(err.Error(), "other VPN active") || strings.Contains(err.Error(), "no profile") {
+				// not transient: do not retry in a loop
 				s.mu.Lock()
 				s.want = false
 				s.mu.Unlock()
@@ -376,7 +377,7 @@ func (s *Supervisor) watch(c chan struct{}, st Settings) bool {
 
 // ---- crash-safe state -----------------------------------------------------
 
-const stateFile = "/var/db/paqetiyoos-state.json"
+var stateFile = "/var/db/paqetiyoos-state.json"
 
 func saveState(p *pfState) {
 	b, _ := json.Marshal(p)
