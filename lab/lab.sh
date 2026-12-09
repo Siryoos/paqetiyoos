@@ -28,7 +28,7 @@ netem() { # ns dev rate_mbit
 }
 
 down() {
-  pkill -f "[p]aqet-(base|new|rc) run" 2>/dev/null || true; pkill -f "[l]abtool" 2>/dev/null || true
+  pkill -f "[p]aqet-(base|new|prod|rc) run" 2>/dev/null || true; pkill -f "[l]abtool" 2>/dev/null || true
   ip netns del cli 2>/dev/null || true; ip netns del srv 2>/dev/null || true; sleep 0.3
 }
 

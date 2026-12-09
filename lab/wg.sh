@@ -74,7 +74,7 @@ log rr-idle "$($T rr -socks direct -target 10.200.0.1:7000 -dur 20s -interval 20
 ( $T fetch -socks direct -target 10.200.0.1:7000 -dir down -size 33554432 -conns 2 -repeat 0 -dur 25s >/dev/null 2>&1 & )
 sleep 2; log rr-loaded "$($T rr -socks direct -target 10.200.0.1:7000 -dur 20s -interval 200ms 2>&1 | tail -1)"
 sleep 5
-if [ $mode = run ]; then rss=$(for r in cli srv; do awk '/VmHWM/{print $2}' /proc/$(pgrep -f "run -c /run/lab/$r.yaml" | head -1)/status 2>/dev/null; done | tr '\n' ' '); echo "{\"label\":\"$label\",\"kind\":\"rss-peak-kb\",\"cli_srv\":\"$rss\"}" >> $OUT/wg.jsonl; fi
+if [ $mode = run ]; then rss=$(for r in cli srv; do awk '/VmHWM/{print $2}' /proc/$(pgrep -f "[p]aqet-.* run -c /run/lab/$r.yaml" | tail -1)/status 2>/dev/null; done | tr '\n' ' '); echo "{\"label\":\"$label\",\"kind\":\"rss-peak-kb\",\"cli_srv\":\"$rss\"}" >> $OUT/wg.jsonl; fi
 [ -f $OUT/wg.jsonl.tmp ] && sed "s/^{/{\"label\":\"$label\",/" $OUT/wg.jsonl.tmp >> $OUT/wg.jsonl && rm -f $OUT/wg.jsonl.tmp
 ip netns exec cli wg show wgc transfer | awk '{print "{\"label\":\"'$label'\",\"kind\":\"wg-transfer\",\"rx\":"$2",\"tx\":"$3"}"}' >> $OUT/wg.jsonl
 /opt/lab.sh down
