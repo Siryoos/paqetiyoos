@@ -70,6 +70,30 @@ New client gains work against an unmodified old server. Replay-guard/aes-gcm/aut
 ## 2.6 WireGuard over the UDP forward (the production use) — see `docs/bench/2026-12-08/wg-campaign.jsonl` and the vpn-infrastructure benchmark note.
 Finding: production already carries WireGuard through paqet's UDP forward (`forward: protocol: udp`), not SOCKS5. Datagram boundaries survive because smux v1.5.53 `Read` returns data from one received frame at a time and the forwarder writes one datagram per `Write`; this holds only while the read buffer (4 KiB) exceeds the datagram. Delivery is reliable and ordered (head-of-line blocking under loss), unlike native UDP.
 
+### 2.6.1 Campaign 2 (`wg-campaign2.jsonl`, 3 reps, rtt 93 ms, 100 Mbit, WG inside the tunnel; medians)
+Prod binary (alpha.21) vs new binary on the live KCP config, plus buffer / replay-guard / GCM variants.
+
+| Config | loss | TCP down x1 / x4 (Mbps) | TCP up x1 / x4 | CPU s/Gbit cli / srv (down) | UDP loss % | p99 RTT ms |
+|---|---|---|---|---|---|---|
+| prod-bin-prod-cfg | 0 | 49.6 / 52.7 | 50.1 / 56.6 | 13.8 / 11.9 | 0 | 99 |
+| new-bin-prod-cfg | 0 | 51.4 / 48.5 | 55.0 / 51.1 | 15.0 / 12.2 | 0 | 99 |
+| new + buf4 (4/8 MiB) | 0 | 47.4 / 56.2 | 47.8 / 55.6 | 15.3 / 14.0 | 0 | 98 |
+| new + replay_guard | 0 | 50.2 / 52.6 | 52.6 / 53.5 | 14.9 / 12.2 | 0 | 99 |
+| new + aes-128-gcm | 0 | 48.0 / 49.1 | 50.6 / 49.9 | 14.6 / 11.6 | 0 | 98 |
+| prod-bin-prod-cfg | 1% | 31.7 / 27.3 | 30.3 / 31.6 | 12.6 / 12.9 | 2.8 | 304 |
+| new-bin-prod-cfg | 1% | 32.1 / 32.5 | 30.5 / 28.8 | 14.7 / 14.0 | 3.6 | 318 |
+| new + buf4 | 1% | 39.4 / 39.7 | 37.9 / 39.1 | 12.5 / 13.3 | 3.5 | 279 |
+| new + replay_guard | 1% | 32.6 / 32.8 | 31.5 / 29.0 | 13.3 / 13.2 | 3.7 | 322 |
+| new + aes-128-gcm | 1% | 32.6 / 31.3 | 30.2 / 31.4 | 13.3 / 12.9 | 3.6 | 287 |
+
+Findings (n=3, so differences under ~10% are within noise; run-to-run spread is not yet quantified):
+- Zero failures, zero datagram-boundary violations, zero reordering in all 30 runs; handshake ok in all (rows print `.19` without a leading zero, which is invalid JSON; the analysis skips them).
+- New binary on the production config is indistinguishable from the production binary for the WG workload. No benefit demonstrated, no regression demonstrated.
+- `replay_guard` and `aes-128-gcm` showed no measurable throughput or CPU cost here. The CPU figure is whole-process s/Gbit on the lab host and is dominated by pcap/syscall work.
+- Larger stream/smux buffers (buf4) look better at 1% loss (about 39 vs 32 Mbps) but this is one config at n=3 and is not adopted without more reps.
+- At 1% loss UDP datagram loss is 2.8-3.7% in tunnel (forwarder channel overflow plus HOL stalls), higher than native UDP's 1-2%: reliable-ordered carriage turns WG's loss-tolerance into stalls.
+- **Not trustworthy:** the `rss-peak-kb` rows are identical for every config (30.7 / 36.4 MB), which is implausible given buffer differences; the VmHWM capture likely reads the wrong PID. No RSS conclusion is drawn; `lab/wg.sh` needs fixing before RSS claims are made. DE1 live RSS is 21 MB.
+
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)

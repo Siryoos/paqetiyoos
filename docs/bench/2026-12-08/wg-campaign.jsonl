@@ -1,0 +1,300 @@
+{"label":"direct-wg|loss=0|rep=1","kind":"handshake","ok":1,"seconds":.278303881}
+{"label": "direct-wg|loss=0|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 88.361, "rtt_avg": 92.9, "rtt_max": 100.185, "rtt_mdev": 1.8}
+{"label": "direct-wg|loss=0|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7695801499574987, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 102.075911, "rtt_p50_ms": 93.738229, "rtt_p95_ms": 96.127014, "rtt_p99_ms": 97.750552, "seconds": 16.429315742, "sent": 20000}
+{"label": "direct-wg|loss=0|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.69732608, "goodput_mbps": 72.60259176274764, "setup_p50_ms": 93.774, "setup_p99_ms": 93.774}
+{"label": "direct-wg|loss=0|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.73247936, "goodput_mbps": 79.74341743841603, "setup_p50_ms": 93.892, "setup_p99_ms": 93.923}
+{"label": "direct-wg|loss=0|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.693446917, "goodput_mbps": 72.67884500098258, "setup_p50_ms": 90.792, "setup_p99_ms": 90.792}
+{"label": "direct-wg|loss=0|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.7992994939999996, "goodput_mbps": 78.9597387898207, "setup_p50_ms": 95.139, "setup_p99_ms": 95.219}
+{"label": "direct-wg|loss=0|rep=1", "kind": "rr-idle", "max_ms": 192.954, "p50_ms": 186.162, "p95_ms": 191.248, "p99_ms": 192.873, "rr_fail": 0, "rr_ok": 52}
+{"label": "direct-wg|loss=0|rep=1", "kind": "rr-loaded", "max_ms": 596.659, "p50_ms": 393.828, "p95_ms": 573.535, "p99_ms": 580.55, "rr_fail": 0, "rr_ok": 35}
+{"label":"direct-wg|loss=0|rep=1","kind":"wg-transfer","rx":416631404,"tx":138068692}
+{"label":"prod-bin-prod-cfg|loss=0|rep=1","kind":"handshake","ok":1,"seconds":.193333191}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.174, "rtt_avg": 93.866, "rtt_max": 99.008, "rtt_mdev": 1.541}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7455251990599508, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 102.736411, "rtt_p50_ms": 94.880064, "rtt_p95_ms": 97.300031, "rtt_p99_ms": 98.924783, "seconds": 16.430223914, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.416985163, "goodput_mbps": 49.554401188600785, "setup_p50_ms": 94.399, "setup_p99_ms": 94.399}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.812291429, "goodput_mbps": 49.65375892107763, "setup_p50_ms": 91.773, "setup_p99_ms": 92.991}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.144960731, "goodput_mbps": 52.17444214541664, "setup_p50_ms": 94.454, "setup_p99_ms": 94.454}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.581018566000001, "goodput_mbps": 50.739057742997254, "setup_p50_ms": 93.105, "setup_p99_ms": 93.202}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "rr-idle", "max_ms": 194.566, "p50_ms": 188.814, "p95_ms": 192.144, "p99_ms": 194.431, "rr_fail": 0, "rr_ok": 52}
+{"label": "prod-bin-prod-cfg|loss=0|rep=1", "kind": "rr-loaded", "max_ms": 1855.245, "p50_ms": 279.791, "p95_ms": 770.588, "p99_ms": 803.617, "rr_fail": 0, "rr_ok": 37}
+{"label":"prod-bin-prod-cfg|loss=0|rep=1","kind":"wg-transfer","rx":320260668,"tx":150508148}
+{"label":"new-bin-prod-cfg|loss=0|rep=1","kind":"handshake","ok":1,"seconds":.189109643}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.911, "rtt_avg": 93.734, "rtt_max": 98.76, "rtt_mdev": 1.591}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7388495934296755, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 101.881489, "rtt_p50_ms": 94.796863, "rtt_p95_ms": 97.022405, "rtt_p99_ms": 98.429151, "seconds": 16.429132053, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.041808459, "goodput_mbps": 53.24189885096148, "setup_p50_ms": 92.398, "setup_p99_ms": 92.398}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.295326422, "goodput_mbps": 52.14705100100225, "setup_p50_ms": 98.723, "setup_p99_ms": 98.736}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.600925176, "goodput_mbps": 47.92698483997745, "setup_p50_ms": 95.561, "setup_p99_ms": 95.561}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.122399368, "goodput_mbps": 53.03791052714371, "setup_p50_ms": 96.104, "setup_p99_ms": 96.112}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "rr-idle", "max_ms": 195.01, "p50_ms": 188.174, "p95_ms": 193.354, "p99_ms": 194.799, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg|loss=0|rep=1", "kind": "rr-loaded", "max_ms": 1705.1, "p50_ms": 246.588, "p95_ms": 1629.575, "p99_ms": 1702.947, "rr_fail": 0, "rr_ok": 30}
+{"label":"new-bin-prod-cfg|loss=0|rep=1","kind":"wg-transfer","rx":321327964,"tx":156260772}
+{"label":"new-bin-new-defaults|loss=0|rep=1","kind":"handshake","ok":1,"seconds":.244610782}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 93.91, "rtt_avg": 122.486, "rtt_max": 149.836, "rtt_mdev": 12.541}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.104436870243511, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 144.070126, "rtt_p50_ms": 108.233579, "rtt_p95_ms": 120.970566, "rtt_p99_ms": 125.868682, "seconds": 16.454141882, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.966683809, "goodput_mbps": 54.04722070560945, "setup_p50_ms": 133.97, "setup_p99_ms": 133.97}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.023513422, "goodput_mbps": 53.56115060629885, "setup_p50_ms": 113.77, "setup_p99_ms": 113.864}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 6.833770865, "goodput_mbps": 39.28072235708476, "setup_p50_ms": 115.402, "setup_p99_ms": 115.402}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 12.41064085, "goodput_mbps": 43.25891938126628, "setup_p50_ms": 120.11, "setup_p99_ms": 120.157}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "rr-idle", "max_ms": 270.211, "p50_ms": 252.374, "p95_ms": 256.239, "p99_ms": 258.098, "rr_fail": 0, "rr_ok": 45}
+{"label": "new-bin-new-defaults|loss=0|rep=1", "kind": "rr-loaded", "max_ms": 912.603, "p50_ms": 222.694, "p95_ms": 257.745, "p99_ms": 738.986, "rr_fail": 0, "rr_ok": 45}
+{"label":"new-bin-new-defaults|loss=0|rep=1","kind":"wg-transfer","rx":361605580,"tx":142243828}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=1","kind":"handshake","ok":1,"seconds":.189745384}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.442, "rtt_avg": 93.796, "rtt_max": 99.804, "rtt_mdev": 1.597}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7445341291064541, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 102.072928, "rtt_p50_ms": 94.808401, "rtt_p95_ms": 96.992528, "rtt_p99_ms": 98.460775, "seconds": 16.43090653, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.368750824, "goodput_mbps": 49.999611604250525, "setup_p50_ms": 93.526, "setup_p99_ms": 93.526}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 12.204597443, "goodput_mbps": 43.989235573511245, "setup_p50_ms": 95.435, "setup_p99_ms": 98.165}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.775350081, "goodput_mbps": 46.47951245122105, "setup_p50_ms": 94.053, "setup_p99_ms": 94.053}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.342791251, "goodput_mbps": 51.90773931051662, "setup_p50_ms": 94.102, "setup_p99_ms": 94.586}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "rr-idle", "max_ms": 193.081, "p50_ms": 188.344, "p95_ms": 191.416, "p99_ms": 192.812, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=1", "kind": "rr-loaded", "max_ms": 6631.814, "p50_ms": 227.077, "p95_ms": 2205.231, "p99_ms": 2205.231, "rr_fail": 0, "rr_ok": 18}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=1","kind":"wg-transfer","rx":297682444,"tx":144271124}
+{"label":"direct-wg|loss=0|rep=2","kind":"handshake","ok":1,"seconds":.272821326}
+{"label": "direct-wg|loss=0|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 88.675, "rtt_avg": 92.975, "rtt_max": 97.877, "rtt_mdev": 1.819}
+{"label": "direct-wg|loss=0|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7648837947897403, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 100.948001, "rtt_p50_ms": 93.624221, "rtt_p95_ms": 95.84246, "rtt_p99_ms": 97.261571, "seconds": 16.428861882, "sent": 20000}
+{"label": "direct-wg|loss=0|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.692736462, "goodput_mbps": 72.69282786961037, "setup_p50_ms": 92.969, "setup_p99_ms": 92.969}
+{"label": "direct-wg|loss=0|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.654363945, "goodput_mbps": 80.67952345819582, "setup_p50_ms": 93.395, "setup_p99_ms": 93.458}
+{"label": "direct-wg|loss=0|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.696979314, "goodput_mbps": 72.60940167651692, "setup_p50_ms": 90.873, "setup_p99_ms": 90.873}
+{"label": "direct-wg|loss=0|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.665933598, "goodput_mbps": 80.53949294680628, "setup_p50_ms": 93.087, "setup_p99_ms": 94.155}
+{"label": "direct-wg|loss=0|rep=2", "kind": "rr-idle", "max_ms": 193.129, "p50_ms": 186.691, "p95_ms": 192.359, "p99_ms": 192.808, "rr_fail": 0, "rr_ok": 52}
+{"label": "direct-wg|loss=0|rep=2", "kind": "rr-loaded", "max_ms": 612.138, "p50_ms": 396.54, "p95_ms": 576.13, "p99_ms": 599.454, "rr_fail": 0, "rr_ok": 34}
+{"label":"direct-wg|loss=0|rep=2","kind":"wg-transfer","rx":412681708,"tx":137489044}
+{"label":"prod-bin-prod-cfg|loss=0|rep=2","kind":"handshake","ok":1,"seconds":.192258778}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.007, "rtt_avg": 93.443, "rtt_max": 98.333, "rtt_mdev": 1.468}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7392992473623679, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 102.356057, "rtt_p50_ms": 94.879765, "rtt_p95_ms": 97.234604, "rtt_p99_ms": 98.918942, "seconds": 16.428376387, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.632762741, "goodput_mbps": 47.65609139651849, "setup_p50_ms": 93.776, "setup_p99_ms": 93.776}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.150326152, "goodput_mbps": 52.89198632245093, "setup_p50_ms": 92.967, "setup_p99_ms": 93.083}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.252097123, "goodput_mbps": 51.11014699718072, "setup_p50_ms": 92.935, "setup_p99_ms": 92.935}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 11.262886603, "goodput_mbps": 47.66725715386304, "setup_p50_ms": 92.783, "setup_p99_ms": 93.171}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "rr-idle", "max_ms": 197.363, "p50_ms": 189.453, "p95_ms": 193.552, "p99_ms": 195.262, "rr_fail": 0, "rr_ok": 52}
+{"label": "prod-bin-prod-cfg|loss=0|rep=2", "kind": "rr-loaded", "max_ms": 1495.468, "p50_ms": 239.287, "p95_ms": 839.271, "p99_ms": 1331.822, "rr_fail": 0, "rr_ok": 36}
+{"label":"prod-bin-prod-cfg|loss=0|rep=2","kind":"wg-transfer","rx":329111276,"tx":154939892}
+{"label":"new-bin-prod-cfg|loss=0|rep=2","kind":"handshake","ok":1,"seconds":.187266163}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 88.553, "rtt_avg": 93.778, "rtt_max": 99.048, "rtt_mdev": 1.636}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7408561157557906, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 105.201886, "rtt_p50_ms": 94.872794, "rtt_p95_ms": 97.217396, "rtt_p99_ms": 98.776787, "seconds": 16.430674771, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.302760833, "goodput_mbps": 50.621829732444205, "setup_p50_ms": 94.188, "setup_p99_ms": 94.188}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.379588684, "goodput_mbps": 51.72371741739434, "setup_p50_ms": 93.94, "setup_p99_ms": 93.957}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.115770613, "goodput_mbps": 52.4721447278856, "setup_p50_ms": 93.928, "setup_p99_ms": 93.928}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.369285033, "goodput_mbps": 51.77511374134487, "setup_p50_ms": 94.482, "setup_p99_ms": 94.5}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "rr-idle", "max_ms": 197.136, "p50_ms": 189.116, "p95_ms": 194.435, "p99_ms": 195.173, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg|loss=0|rep=2", "kind": "rr-loaded", "max_ms": 1698.054, "p50_ms": 223.043, "p95_ms": 824.412, "p99_ms": 1466.544, "rr_fail": 0, "rr_ok": 36}
+{"label":"new-bin-prod-cfg|loss=0|rep=2","kind":"wg-transfer","rx":326999516,"tx":157908404}
+{"label":"new-bin-new-defaults|loss=0|rep=2","kind":"handshake","ok":1,"seconds":.271035811}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 94.298, "rtt_avg": 122.728, "rtt_max": 145.947, "rtt_mdev": 10.593}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.1109686450322618, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 149.404786, "rtt_p50_ms": 109.284197, "rtt_p95_ms": 122.100462, "rtt_p99_ms": 130.724888, "seconds": 16.457207626, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.940222518, "goodput_mbps": 54.33671358363701, "setup_p50_ms": 128.744, "setup_p99_ms": 128.744}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 9.137497131, "goodput_mbps": 58.754701019670286, "setup_p50_ms": 142.486, "setup_p99_ms": 142.538}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 6.78934935, "goodput_mbps": 39.537729193446204, "setup_p50_ms": 117.073, "setup_p99_ms": 117.073}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 14.077858164, "goodput_mbps": 38.13583755040878, "setup_p50_ms": 118.455, "setup_p99_ms": 118.478}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "rr-idle", "max_ms": 255.254, "p50_ms": 248.74, "p95_ms": 253.83, "p99_ms": 254.365, "rr_fail": 0, "rr_ok": 46}
+{"label": "new-bin-new-defaults|loss=0|rep=2", "kind": "rr-loaded", "max_ms": 964.627, "p50_ms": 221.208, "p95_ms": 269.761, "p99_ms": 285.53, "rr_fail": 0, "rr_ok": 45}
+{"label":"new-bin-new-defaults|loss=0|rep=2","kind":"wg-transfer","rx":361511164,"tx":153061172}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=2","kind":"handshake","ok":1,"seconds":.191303355}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.653, "rtt_avg": 93.848, "rtt_max": 100.67, "rtt_mdev": 1.614}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.752480784889245, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 103.109358, "rtt_p50_ms": 95.003341, "rtt_p95_ms": 97.529835, "rtt_p99_ms": 98.999584, "seconds": 16.431298313, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 6.335618356, "goodput_mbps": 42.36925914986411, "setup_p50_ms": 90.369, "setup_p99_ms": 90.369}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 11.525393762, "goodput_mbps": 46.5815678914242, "setup_p50_ms": 96.232, "setup_p99_ms": 96.241}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.512941634, "goodput_mbps": 48.69187338107778, "setup_p50_ms": 92.73, "setup_p99_ms": 92.73}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 11.133582364, "goodput_mbps": 48.22085959825033, "setup_p50_ms": 98.133, "setup_p99_ms": 98.567}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "rr-idle", "max_ms": 194.986, "p50_ms": 188.976, "p95_ms": 192.849, "p99_ms": 194.125, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=2", "kind": "rr-loaded", "max_ms": 1934.271, "p50_ms": 209.607, "p95_ms": 1871.335, "p99_ms": 1919.196, "rr_fail": 0, "rr_ok": 29}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=2","kind":"wg-transfer","rx":303088028,"tx":145811476}
+{"label":"direct-wg|loss=0|rep=3","kind":"handshake","ok":1,"seconds":.277665390}
+{"label": "direct-wg|loss=0|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.782, "rtt_avg": 92.576, "rtt_max": 97.057, "rtt_mdev": 1.492}
+{"label": "direct-wg|loss=0|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7722504490724514, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 101.543048, "rtt_p50_ms": 93.721675, "rtt_p95_ms": 96.119469, "rtt_p99_ms": 97.603336, "seconds": 16.431688918, "sent": 20000}
+{"label": "direct-wg|loss=0|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.688759909, "goodput_mbps": 72.77119211392949, "setup_p50_ms": 93.232, "setup_p99_ms": 93.232}
+{"label": "direct-wg|loss=0|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.751946275, "goodput_mbps": 79.51350471905228, "setup_p50_ms": 95.293, "setup_p99_ms": 95.316}
+{"label": "direct-wg|loss=0|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.7033679299999998, "goodput_mbps": 72.48414445280353, "setup_p50_ms": 95.466, "setup_p99_ms": 95.466}
+{"label": "direct-wg|loss=0|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 6.642786794, "goodput_mbps": 80.82013297264346, "setup_p50_ms": 93.128, "setup_p99_ms": 93.172}
+{"label": "direct-wg|loss=0|rep=3", "kind": "rr-idle", "max_ms": 192.004, "p50_ms": 187.132, "p95_ms": 190.254, "p99_ms": 191.698, "rr_fail": 0, "rr_ok": 52}
+{"label": "direct-wg|loss=0|rep=3", "kind": "rr-loaded", "max_ms": 705.803, "p50_ms": 395.72, "p95_ms": 580.06, "p99_ms": 598.773, "rr_fail": 0, "rr_ok": 34}
+{"label":"direct-wg|loss=0|rep=3","kind":"wg-transfer","rx":416049500,"tx":137385524}
+{"label":"prod-bin-prod-cfg|loss=0|rep=3","kind":"handshake","ok":1,"seconds":.193019688}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.337, "rtt_avg": 93.852, "rtt_max": 101.025, "rtt_mdev": 1.727}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7378187023351134, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 103.815984, "rtt_p50_ms": 94.880675, "rtt_p95_ms": 97.322632, "rtt_p99_ms": 98.829883, "seconds": 16.428800119, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.307076434, "goodput_mbps": 50.58066514366693, "setup_p50_ms": 95.973, "setup_p99_ms": 95.973}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.874490675, "goodput_mbps": 49.36975239072519, "setup_p50_ms": 94.642, "setup_p99_ms": 97.245}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.520497525, "goodput_mbps": 48.6252289371328, "setup_p50_ms": 90.783, "setup_p99_ms": 90.783}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 9.609910939, "goodput_mbps": 55.866377472991054, "setup_p50_ms": 95.344, "setup_p99_ms": 95.814}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "rr-idle", "max_ms": 196.611, "p50_ms": 189.069, "p95_ms": 193.221, "p99_ms": 195.613, "rr_fail": 0, "rr_ok": 52}
+{"label": "prod-bin-prod-cfg|loss=0|rep=3", "kind": "rr-loaded", "max_ms": 1501.365, "p50_ms": 211.521, "p95_ms": 938.324, "p99_ms": 1437.143, "rr_fail": 0, "rr_ok": 39}
+{"label":"prod-bin-prod-cfg|loss=0|rep=3","kind":"wg-transfer","rx":328160524,"tx":155644740}
+{"label":"new-bin-prod-cfg|loss=0|rep=3","kind":"handshake","ok":1,"seconds":.195402137}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.728, "rtt_avg": 93.823, "rtt_max": 101.909, "rtt_mdev": 1.749}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7411072663133147, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 101.812156, "rtt_p50_ms": 94.89629, "rtt_p95_ms": 97.144372, "rtt_p99_ms": 98.590522, "seconds": 16.429503058, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.534772458, "goodput_mbps": 48.499817840207946, "setup_p50_ms": 95.186, "setup_p99_ms": 95.186}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.675088972, "goodput_mbps": 50.29193793214973, "setup_p50_ms": 96.186, "setup_p99_ms": 96.227}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.168459636, "goodput_mbps": 51.93722596385582, "setup_p50_ms": 93.516, "setup_p99_ms": 93.516}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.435329564, "goodput_mbps": 51.44743236975548, "setup_p50_ms": 94.437, "setup_p99_ms": 94.474}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "rr-idle", "max_ms": 192.976, "p50_ms": 188.702, "p95_ms": 191.594, "p99_ms": 192.08, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg|loss=0|rep=3", "kind": "rr-loaded", "max_ms": 1766.765, "p50_ms": 194.399, "p95_ms": 487.661, "p99_ms": 1467.963, "rr_fail": 0, "rr_ok": 41}
+{"label":"new-bin-prod-cfg|loss=0|rep=3","kind":"wg-transfer","rx":319855804,"tx":156755972}
+{"label":"new-bin-new-defaults|loss=0|rep=3","kind":"handshake","ok":1,"seconds":.245827113}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 93.202, "rtt_avg": 123.95, "rtt_max": 152.99, "rtt_mdev": 11.294}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.107854523776187, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 144.990311, "rtt_p50_ms": 108.484992, "rtt_p95_ms": 121.544527, "rtt_p99_ms": 126.397941, "seconds": 16.44935136, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.116123091, "goodput_mbps": 52.46852963178637, "setup_p50_ms": 98.044, "setup_p99_ms": 98.044}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 8.926588298, "goodput_mbps": 60.142900521163924, "setup_p50_ms": 108.406, "setup_p99_ms": 108.461}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 6.790601583, "goodput_mbps": 39.53043816795517, "setup_p50_ms": 108.819, "setup_p99_ms": 108.819}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 14.025280961, "goodput_mbps": 38.27879908380254, "setup_p50_ms": 119.839, "setup_p99_ms": 119.966}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "rr-idle", "max_ms": 292.224, "p50_ms": 252.727, "p95_ms": 255.64, "p99_ms": 283.916, "rr_fail": 0, "rr_ok": 45}
+{"label": "new-bin-new-defaults|loss=0|rep=3", "kind": "rr-loaded", "max_ms": 952.054, "p50_ms": 240.254, "p95_ms": 866.043, "p99_ms": 932.177, "rr_fail": 0, "rr_ok": 40}
+{"label":"new-bin-new-defaults|loss=0|rep=3","kind":"wg-transfer","rx":354547532,"tx":148611908}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=3","kind":"handshake","ok":1,"seconds":.190372564}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.535, "rtt_avg": 93.875, "rtt_max": 99.281, "rtt_mdev": 1.476}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7388125265263298, "loss_pct": 0, "received": 20000, "reordered": 0, "rtt_max_ms": 102.602483, "rtt_p50_ms": 94.866665, "rtt_p95_ms": 97.126377, "rtt_p99_ms": 98.598, "seconds": 16.434330874, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.905455962, "goodput_mbps": 45.455500426607024, "setup_p50_ms": 94.618, "setup_p99_ms": 94.618}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 12.70040598, "goodput_mbps": 42.271948853086975, "setup_p50_ms": 95.227, "setup_p99_ms": 95.313}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 5.5825654700000005, "goodput_mbps": 48.08460508748856, "setup_p50_ms": 91.336, "setup_p99_ms": 91.336}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 11.341692859, "goodput_mbps": 47.33604750846128, "setup_p50_ms": 93.299, "setup_p99_ms": 94.389}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "rr-idle", "max_ms": 194.075, "p50_ms": 188.163, "p95_ms": 192.226, "p99_ms": 193.152, "rr_fail": 0, "rr_ok": 52}
+{"label": "new-bin-prod-cfg-pace90|loss=0|rep=3", "kind": "rr-loaded", "max_ms": 2721.646, "p50_ms": 274.514, "p95_ms": 1104.385, "p99_ms": 1807.339, "rr_fail": 0, "rr_ok": 29}
+{"label":"new-bin-prod-cfg-pace90|loss=0|rep=3","kind":"wg-transfer","rx":307865484,"tx":147765816}
+{"label":"direct-wg|loss=1|rep=1","kind":"handshake","ok":1,"seconds":.279545459}
+{"label": "direct-wg|loss=1|rep=1", "kind": "ping", "sent": 200, "recv": 194, "loss_pct": 3.0, "rtt_min": 88.602, "rtt_avg": 92.711, "rtt_max": 97.354, "rtt_mdev": 1.672}
+{"label": "direct-wg|loss=1|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7715841273914611, "loss_pct": 1.99, "received": 19602, "reordered": 0, "rtt_max_ms": 99.484736, "rtt_p50_ms": 93.60413, "rtt_p95_ms": 95.64814, "rtt_p99_ms": 96.719639, "seconds": 16.429280278, "sent": 20000}
+{"label": "direct-wg|loss=1|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.179847294, "goodput_mbps": 64.22135478138833, "setup_p50_ms": 93.126, "setup_p99_ms": 93.126}
+{"label": "direct-wg|loss=1|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 10.063479956, "goodput_mbps": 53.34843556576166, "setup_p50_ms": 91.349, "setup_p99_ms": 92.387}
+{"label": "direct-wg|loss=1|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.154054684, "goodput_mbps": 64.62010647907975, "setup_p50_ms": 93.002, "setup_p99_ms": 93.002}
+{"label": "direct-wg|loss=1|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 7.842365339, "goodput_mbps": 68.4577788451332, "setup_p50_ms": 96.194, "setup_p99_ms": 96.548}
+{"label": "direct-wg|loss=1|rep=1", "kind": "rr-idle", "max_ms": 1207.081, "p50_ms": 187.356, "p95_ms": 191.699, "p99_ms": 1203.236, "rr_fail": 0, "rr_ok": 47}
+{"label": "direct-wg|loss=1|rep=1", "kind": "rr-loaded", "max_ms": 1640.979, "p50_ms": 390.449, "p95_ms": 582.826, "p99_ms": 583.959, "rr_fail": 0, "rr_ok": 34}
+{"label":"direct-wg|loss=1|rep=1","kind":"wg-transfer","rx":415806684,"tx":133947988}
+{"label":"prod-bin-prod-cfg|loss=1|rep=1","kind":"handshake","ok":1,"seconds":.194028839}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.321, "rtt_avg": 95.894, "rtt_max": 195.749, "rtt_mdev": 14.013}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.2820252953866778, "loss_pct": 2.885, "received": 19423, "reordered": 0, "rtt_max_ms": 379.263223, "rtt_p50_ms": 185.731198, "rtt_p95_ms": 266.043575, "rtt_p99_ms": 282.096179, "seconds": 16.532051275, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 7.685951642, "goodput_mbps": 34.92546772388345, "setup_p50_ms": 95.635, "setup_p99_ms": 95.635}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 21.498724379, "goodput_mbps": 24.972221725137175, "setup_p50_ms": 96.588, "setup_p99_ms": 96.61}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.157239922, "goodput_mbps": 32.90763279820078, "setup_p50_ms": 97.184, "setup_p99_ms": 97.184}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.101910007, "goodput_mbps": 33.34206387730434, "setup_p50_ms": 93.392, "setup_p99_ms": 93.412}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "rr-idle", "max_ms": 380.407, "p50_ms": 188.279, "p95_ms": 192.542, "p99_ms": 286.298, "rr_fail": 0, "rr_ok": 51}
+{"label": "prod-bin-prod-cfg|loss=1|rep=1", "kind": "rr-loaded", "max_ms": 1381.045, "p50_ms": 445.384, "p95_ms": 1096.348, "p99_ms": 1223.163, "rr_fail": 0, "rr_ok": 28}
+{"label":"prod-bin-prod-cfg|loss=1|rep=1","kind":"wg-transfer","rx":238752056,"tx":138758392}
+{"label":"new-bin-prod-cfg|loss=1|rep=1","kind":"handshake","ok":1,"seconds":.359314279}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.656, "rtt_avg": 97.237, "rtt_max": 197.112, "rtt_mdev": 18.393}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.3026853678310768, "loss_pct": 4.095, "received": 19181, "reordered": 0, "rtt_max_ms": 385.928013, "rtt_p50_ms": 185.480496, "rtt_p95_ms": 269.244953, "rtt_p99_ms": 327.271714, "seconds": 16.565563664, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.846170541, "goodput_mbps": 30.344820366718274, "setup_p50_ms": 94.037, "setup_p99_ms": 94.037}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.364159035, "goodput_mbps": 32.80773004293893, "setup_p50_ms": 94.028, "setup_p99_ms": 94.088}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 9.140958042, "goodput_mbps": 29.366227781225824, "setup_p50_ms": 145.338, "setup_p99_ms": 145.338}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 15.530987057, "goodput_mbps": 34.56772644453566, "setup_p50_ms": 94.278, "setup_p99_ms": 95.038}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "rr-idle", "max_ms": 286.482, "p50_ms": 189.442, "p95_ms": 278.825, "p99_ms": 285.678, "rr_fail": 0, "rr_ok": 51}
+{"label": "new-bin-prod-cfg|loss=1|rep=1", "kind": "rr-loaded", "max_ms": 1967.466, "p50_ms": 430.22, "p95_ms": 931.516, "p99_ms": 1801.437, "rr_fail": 0, "rr_ok": 27}
+{"label":"new-bin-prod-cfg|loss=1|rep=1","kind":"wg-transfer","rx":249445944,"tx":139314008}
+{"label":"new-bin-new-defaults|loss=1|rep=1","kind":"handshake","ok":1,"seconds":.250719491}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 101.059, "rtt_avg": 125.378, "rtt_max": 321.3, "rtt_mdev": 20.126}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.3066778320387902, "loss_pct": 4.08, "received": 19184, "reordered": 0, "rtt_max_ms": 432.622122, "rtt_p50_ms": 201.333706, "rtt_p95_ms": 295.239179, "rtt_p99_ms": 332.684251, "seconds": 16.534190845, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 9.224430453, "goodput_mbps": 29.100491067467317, "setup_p50_ms": 107.36, "setup_p99_ms": 107.36}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.474776969, "goodput_mbps": 30.722618832412063, "setup_p50_ms": 114.028, "setup_p99_ms": 114.068}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 14.653267606, "goodput_mbps": 18.319153325916538, "setup_p50_ms": 235.226, "setup_p99_ms": 235.226}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 28.02184699, "goodput_mbps": 19.159012330328906, "setup_p50_ms": 143.903, "setup_p99_ms": 144.057}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "rr-idle", "max_ms": 435.336, "p50_ms": 252.013, "p95_ms": 262.755, "p99_ms": 371.923, "rr_fail": 0, "rr_ok": 44}
+{"label": "new-bin-new-defaults|loss=1|rep=1", "kind": "rr-loaded", "max_ms": 1713.989, "p50_ms": 425.898, "p95_ms": 546.866, "p99_ms": 550.507, "rr_fail": 0, "rr_ok": 30}
+{"label":"new-bin-new-defaults|loss=1|rep=1","kind":"wg-transfer","rx":239597912,"tx":135982824}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=1","kind":"handshake","ok":1,"seconds":.424565549}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.075, "rtt_avg": 94.91, "rtt_max": 193.06, "rtt_mdev": 9.922}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.319794747989134, "loss_pct": 4.265, "received": 19147, "reordered": 0, "rtt_max_ms": 390.038928, "rtt_p50_ms": 187.869694, "rtt_p95_ms": 274.823674, "rtt_p99_ms": 348.204622, "seconds": 16.58002737, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.598931527, "goodput_mbps": 31.21730358674596, "setup_p50_ms": 99.367, "setup_p99_ms": 99.367}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 21.772130574, "goodput_mbps": 24.658629993755614, "setup_p50_ms": 96.303, "setup_p99_ms": 96.314}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.769645337, "goodput_mbps": 30.609613694118767, "setup_p50_ms": 95.183, "setup_p99_ms": 95.183}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 22.321101748, "goodput_mbps": 24.052169021993027, "setup_p50_ms": 95.342, "setup_p99_ms": 95.369}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "rr-idle", "max_ms": 445.892, "p50_ms": 188.628, "p95_ms": 282.978, "p99_ms": 286.981, "rr_fail": 0, "rr_ok": 50}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=1", "kind": "rr-loaded", "max_ms": 2023.116, "p50_ms": 389.238, "p95_ms": 487.066, "p99_ms": 1003.538, "rr_fail": 0, "rr_ok": 32}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=1","kind":"wg-transfer","rx":238699688,"tx":132985384}
+{"label":"direct-wg|loss=1|rep=2","kind":"handshake","ok":1,"seconds":5.225737455}
+{"label": "direct-wg|loss=1|rep=2", "kind": "ping", "sent": 200, "recv": 198, "loss_pct": 1.0, "rtt_min": 89.022, "rtt_avg": 92.94, "rtt_max": 98.728, "rtt_mdev": 1.749}
+{"label": "direct-wg|loss=1|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7874432477925778, "loss_pct": 2.03, "received": 19594, "reordered": 0, "rtt_max_ms": 100.665997, "rtt_p50_ms": 93.749619, "rtt_p95_ms": 96.116129, "rtt_p99_ms": 97.499547, "seconds": 16.432489626, "sent": 20000}
+{"label": "direct-wg|loss=1|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.139985761, "goodput_mbps": 64.83970513346894, "setup_p50_ms": 93.917, "setup_p99_ms": 93.917}
+{"label": "direct-wg|loss=1|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 8.073598138, "goodput_mbps": 66.4971061010716, "setup_p50_ms": 93.8, "setup_p99_ms": 93.926}
+{"label": "direct-wg|loss=1|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.5128761090000005, "goodput_mbps": 59.482123930825594, "setup_p50_ms": 96.228, "setup_p99_ms": 96.228}
+{"label": "direct-wg|loss=1|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 7.632542407, "goodput_mbps": 70.33972212294844, "setup_p50_ms": 94.108, "setup_p99_ms": 94.739}
+{"label": "direct-wg|loss=1|rep=2", "kind": "rr-idle", "max_ms": 483.001, "p50_ms": 186.882, "p95_ms": 191.445, "p99_ms": 306.921, "rr_fail": 0, "rr_ok": 51}
+{"label": "direct-wg|loss=1|rep=2", "kind": "rr-loaded", "max_ms": 1356.188, "p50_ms": 323.219, "p95_ms": 461.821, "p99_ms": 1250.887, "rr_fail": 0, "rr_ok": 35}
+{"label":"direct-wg|loss=1|rep=2","kind":"wg-transfer","rx":421835148,"tx":134208904}
+{"label":"prod-bin-prod-cfg|loss=1|rep=2","kind":"handshake","ok":1,"seconds":.191536460}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 88.172, "rtt_avg": 96.299, "rtt_max": 195.969, "rtt_mdev": 15.701}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.2980284374026736, "loss_pct": 3.665, "received": 19267, "reordered": 0, "rtt_max_ms": 384.774672, "rtt_p50_ms": 189.369796, "rtt_p95_ms": 274.327415, "rtt_p99_ms": 344.557653, "seconds": 16.550683826, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.412755001, "goodput_mbps": 31.908150893267642, "setup_p50_ms": 92.485, "setup_p99_ms": 92.485}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 15.679036109, "goodput_mbps": 34.24132123095425, "setup_p50_ms": 95.927, "setup_p99_ms": 95.94}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 11.52331495, "goodput_mbps": 23.294985615228715, "setup_p50_ms": 98.736, "setup_p99_ms": 98.736}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.347678416, "goodput_mbps": 30.947709493210148, "setup_p50_ms": 94.775, "setup_p99_ms": 95.389}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "rr-idle", "max_ms": 282.498, "p50_ms": 188.253, "p95_ms": 194.669, "p99_ms": 280.2, "rr_fail": 0, "rr_ok": 51}
+{"label": "prod-bin-prod-cfg|loss=1|rep=2", "kind": "rr-loaded", "max_ms": 1251.646, "p50_ms": 406.5, "p95_ms": 983.676, "p99_ms": 1228.426, "rr_fail": 0, "rr_ok": 31}
+{"label":"prod-bin-prod-cfg|loss=1|rep=2","kind":"wg-transfer","rx":243880792,"tx":132711144}
+{"label":"new-bin-prod-cfg|loss=1|rep=2","kind":"handshake","ok":1,"seconds":.191669866}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.378, "rtt_avg": 94.484, "rtt_max": 192.94, "rtt_mdev": 9.888}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.300012047714839, "loss_pct": 3.065, "received": 19387, "reordered": 0, "rtt_max_ms": 377.347104, "rtt_p50_ms": 191.968504, "rtt_p95_ms": 271.072931, "rtt_p99_ms": 331.06177, "seconds": 16.50635251, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.53544467, "goodput_mbps": 31.449498693780416, "setup_p50_ms": 96.59, "setup_p99_ms": 96.59}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.537382217, "goodput_mbps": 32.46408076896902, "setup_p50_ms": 93.869, "setup_p99_ms": 95.584}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.561970193, "goodput_mbps": 31.352066165736534, "setup_p50_ms": 124.09, "setup_p99_ms": 124.09}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 19.033400034, "goodput_mbps": 28.20677919031647, "setup_p50_ms": 93.183, "setup_p99_ms": 93.28}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "rr-idle", "max_ms": 289.084, "p50_ms": 189.538, "p95_ms": 281.778, "p99_ms": 288.449, "rr_fail": 0, "rr_ok": 50}
+{"label": "new-bin-prod-cfg|loss=1|rep=2", "kind": "rr-loaded", "max_ms": 1903.069, "p50_ms": 445.037, "p95_ms": 750.662, "p99_ms": 1673.382, "rr_fail": 0, "rr_ok": 28}
+{"label":"new-bin-prod-cfg|loss=1|rep=2","kind":"wg-transfer","rx":246871496,"tx":138355400}
+{"label":"new-bin-new-defaults|loss=1|rep=2","kind":"handshake","ok":1,"seconds":.224783612}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 97.802, "rtt_avg": 126.782, "rtt_max": 307.242, "rtt_mdev": 23.94}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.3111856510148319, "loss_pct": 4.905, "received": 19019, "reordered": 0, "rtt_max_ms": 354.594359, "rtt_p50_ms": 199.290783, "rtt_p95_ms": 291.539608, "rtt_p99_ms": 319.529911, "seconds": 16.455847576, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 9.818103478, "goodput_mbps": 27.34086645160128, "setup_p50_ms": 124.011, "setup_p99_ms": 124.011}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.88929138, "goodput_mbps": 31.787651709044056, "setup_p50_ms": 113.532, "setup_p99_ms": 113.567}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 15.362281768, "goodput_mbps": 17.473670907349028, "setup_p50_ms": 117.558, "setup_p99_ms": 117.558}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 26.213088063, "goodput_mbps": 20.48102500207894, "setup_p50_ms": 140.704, "setup_p99_ms": 140.995}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "rr-idle", "max_ms": 298.078, "p50_ms": 252.716, "p95_ms": 257.395, "p99_ms": 273.875, "rr_fail": 0, "rr_ok": 45}
+{"label": "new-bin-new-defaults|loss=1|rep=2", "kind": "rr-loaded", "max_ms": 6976.917, "p50_ms": 453.492, "p95_ms": 3147.957, "p99_ms": 3147.957, "rr_fail": 0, "rr_ok": 16}
+{"label":"new-bin-new-defaults|loss=1|rep=2","kind":"wg-transfer","rx":244796184,"tx":134012312}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=2","kind":"handshake","ok":1,"seconds":.190363545}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.901, "rtt_avg": 95.246, "rtt_max": 196.737, "rtt_mdev": 12.337}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.2914671900314716, "loss_pct": 3.09, "received": 19382, "reordered": 0, "rtt_max_ms": 352.07722, "rtt_p50_ms": 187.037056, "rtt_p95_ms": 266.147711, "rtt_p99_ms": 282.279786, "seconds": 16.476745827, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.742501574, "goodput_mbps": 30.704650577166714, "setup_p50_ms": 93.945, "setup_p99_ms": 93.945}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.804875868, "goodput_mbps": 31.947329823620688, "setup_p50_ms": 188.892, "setup_p99_ms": 188.892}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.597034797, "goodput_mbps": 31.22419093774898, "setup_p50_ms": 143.669, "setup_p99_ms": 143.669}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.603184575, "goodput_mbps": 30.498510636675523, "setup_p50_ms": 94.756, "setup_p99_ms": 94.847}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "rr-idle", "max_ms": 287.047, "p50_ms": 189.343, "p95_ms": 280.508, "p99_ms": 286.446, "rr_fail": 0, "rr_ok": 51}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=2", "kind": "rr-loaded", "max_ms": 1731.582, "p50_ms": 380.455, "p95_ms": 1081.484, "p99_ms": 1554.918, "rr_fail": 0, "rr_ok": 32}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=2","kind":"wg-transfer","rx":216144696,"tx":135603848}
+{"label":"direct-wg|loss=1|rep=3","kind":"handshake","ok":1,"seconds":.280198365}
+{"label": "direct-wg|loss=1|rep=3", "kind": "ping", "sent": 200, "recv": 197, "loss_pct": 1.5, "rtt_min": 88.543, "rtt_avg": 92.797, "rtt_max": 99.551, "rtt_mdev": 1.829}
+{"label": "direct-wg|loss=1|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 0.7895181219636667, "loss_pct": 2.015, "received": 19597, "reordered": 0, "rtt_max_ms": 101.22585, "rtt_p50_ms": 93.637232, "rtt_p95_ms": 95.855065, "rtt_p99_ms": 97.212805, "seconds": 16.428445959, "sent": 20000}
+{"label": "direct-wg|loss=1|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 4.29030085, "goodput_mbps": 62.567979585860506, "setup_p50_ms": 92.913, "setup_p99_ms": 92.913}
+{"label": "direct-wg|loss=1|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 8.655708581, "goodput_mbps": 62.02506784695551, "setup_p50_ms": 93.983, "setup_p99_ms": 95.334}
+{"label": "direct-wg|loss=1|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 3.991393677, "goodput_mbps": 67.25356547684886, "setup_p50_ms": 93.131, "setup_p99_ms": 93.131}
+{"label": "direct-wg|loss=1|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 11.272792409000001, "goodput_mbps": 47.62537022959561, "setup_p50_ms": 94.426, "setup_p99_ms": 94.792}
+{"label": "direct-wg|loss=1|rep=3", "kind": "rr-idle", "max_ms": 480.512, "p50_ms": 186.533, "p95_ms": 190.741, "p99_ms": 301.362, "rr_fail": 0, "rr_ok": 51}
+{"label": "direct-wg|loss=1|rep=3", "kind": "rr-loaded", "max_ms": 1460.531, "p50_ms": 343.558, "p95_ms": 555.967, "p99_ms": 1432.763, "rr_fail": 0, "rr_ok": 34}
+{"label":"direct-wg|loss=1|rep=3","kind":"wg-transfer","rx":416917820,"tx":133727700}
+{"label":"prod-bin-prod-cfg|loss=1|rep=3","kind":"handshake","ok":1,"seconds":.192189978}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 91.193, "rtt_avg": 95.554, "rtt_max": 195.008, "rtt_mdev": 12.217}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.2787183379535185, "loss_pct": 1.875, "received": 19625, "reordered": 0, "rtt_max_ms": 367.859489, "rtt_p50_ms": 196.391278, "rtt_p95_ms": 270.147857, "rtt_p99_ms": 283.664033, "seconds": 16.510809614, "sent": 20000}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.133461063, "goodput_mbps": 33.00384103652283, "setup_p50_ms": 94.32, "setup_p99_ms": 94.32}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.078067413, "goodput_mbps": 31.436280172505256, "setup_p50_ms": 98.555, "setup_p99_ms": 98.603}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 9.469958281, "goodput_mbps": 28.34600196059723, "setup_p50_ms": 127.881, "setup_p99_ms": 127.881}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 18.197366379, "goodput_mbps": 29.50267092602785, "setup_p50_ms": 97.173, "setup_p99_ms": 97.324}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "rr-idle", "max_ms": 369.752, "p50_ms": 189.1, "p95_ms": 279.706, "p99_ms": 287.407, "rr_fail": 0, "rr_ok": 51}
+{"label": "prod-bin-prod-cfg|loss=1|rep=3", "kind": "rr-loaded", "max_ms": 2148.041, "p50_ms": 410.258, "p95_ms": 1740.39, "p99_ms": 1804.978, "rr_fail": 0, "rr_ok": 27}
+{"label":"prod-bin-prod-cfg|loss=1|rep=3","kind":"wg-transfer","rx":236914056,"tx":137812504}
+{"label":"new-bin-prod-cfg|loss=1|rep=3","kind":"handshake","ok":1,"seconds":.193915251}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 90.363, "rtt_avg": 95.412, "rtt_max": 195.964, "rtt_mdev": 12.339}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.2968185370915333, "loss_pct": 3.14, "received": 19372, "reordered": 0, "rtt_max_ms": 380.723893, "rtt_p50_ms": 188.957939, "rtt_p95_ms": 265.994747, "rtt_p99_ms": 313.043351, "seconds": 16.520105639, "sent": 20000}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 7.8298307099999995, "goodput_mbps": 34.283685809089484, "setup_p50_ms": 91.713, "setup_p99_ms": 91.713}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 16.389118351, "goodput_mbps": 32.75776649494036, "setup_p50_ms": 94.007, "setup_p99_ms": 94.061}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.869979576, "goodput_mbps": 30.26336799312603, "setup_p50_ms": 130.154, "setup_p99_ms": 130.154}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.054224143, "goodput_mbps": 31.480230791991886, "setup_p50_ms": 95.179, "setup_p99_ms": 95.324}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "rr-idle", "max_ms": 289.385, "p50_ms": 188.648, "p95_ms": 281.004, "p99_ms": 284.765, "rr_fail": 0, "rr_ok": 51}
+{"label": "new-bin-prod-cfg|loss=1|rep=3", "kind": "rr-loaded", "max_ms": 2024.035, "p50_ms": 426.898, "p95_ms": 924.403, "p99_ms": 1926.188, "rr_fail": 0, "rr_ok": 27}
+{"label":"new-bin-prod-cfg|loss=1|rep=3","kind":"wg-transfer","rx":244880408,"tx":136794296}
+{"label":"new-bin-new-defaults|loss=1|rep=3","kind":"handshake","ok":1,"seconds":.246998432}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 96.277, "rtt_avg": 123.672, "rtt_max": 269.991, "rtt_mdev": 21.8}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.3150927467871738, "loss_pct": 4.285, "received": 19143, "reordered": 0, "rtt_max_ms": 455.243251, "rtt_p50_ms": 198.105851, "rtt_p95_ms": 306.388362, "rtt_p99_ms": 390.854279, "seconds": 16.693895553, "sent": 20000}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.990398898, "goodput_mbps": 29.858013981973148, "setup_p50_ms": 126.783, "setup_p99_ms": 126.783}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 20.098884278, "goodput_mbps": 26.711478337514112, "setup_p50_ms": 132.898, "setup_p99_ms": 132.936}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 14.941140932, "goodput_mbps": 17.96619530072712, "setup_p50_ms": 217.382, "setup_p99_ms": 217.382}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 25.893669829, "goodput_mbps": 20.733674119792916, "setup_p50_ms": 116.585, "setup_p99_ms": 116.639}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "rr-idle", "max_ms": 366.958, "p50_ms": 253.031, "p95_ms": 255.618, "p99_ms": 357.583, "rr_fail": 0, "rr_ok": 44}
+{"label": "new-bin-new-defaults|loss=1|rep=3", "kind": "rr-loaded", "max_ms": 2061.853, "p50_ms": 417.621, "p95_ms": 481.187, "p99_ms": 503.06, "rr_fail": 0, "rr_ok": 31}
+{"label":"new-bin-new-defaults|loss=1|rep=3","kind":"wg-transfer","rx":242876296,"tx":137116280}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=3","kind":"handshake","ok":1,"seconds":.191063508}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "ping", "sent": 200, "recv": 200, "loss_pct": 0.0, "rtt_min": 89.188, "rtt_avg": 95.181, "rtt_max": 193.526, "rtt_mdev": 12.047}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "udp-inner", "boundary_violations": 0, "dup": 0, "jitter_ms": 1.3021955474630886, "loss_pct": 3.815, "received": 19237, "reordered": 0, "rtt_max_ms": 377.997893, "rtt_p50_ms": 191.345531, "rtt_p95_ms": 271.604344, "rtt_p99_ms": 312.761402, "seconds": 16.50120846, "sent": 20000}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "tcp-down-x1", "dir": "down", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.100636898, "goodput_mbps": 33.13757416608504, "setup_p50_ms": 93.331, "setup_p99_ms": 93.331}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "tcp-down-x4", "dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 17.505359263, "goodput_mbps": 30.668945660244233, "setup_p50_ms": 127.504, "setup_p99_ms": 127.505}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "tcp-up-x1", "dir": "up", "conns": 1, "ok": 1, "fail": 0, "bytes": 33554432, "seconds": 8.58687637, "goodput_mbps": 31.26112970926586, "setup_p50_ms": 94.719, "setup_p99_ms": 94.719}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "tcp-up-x4", "dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 67108864, "seconds": 21.497484364, "goodput_mbps": 24.973662169470018, "setup_p50_ms": 183.878, "setup_p99_ms": 184.389}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "rr-idle", "max_ms": 376.846, "p50_ms": 189.726, "p95_ms": 288.796, "p99_ms": 294.213, "rr_fail": 0, "rr_ok": 50}
+{"label": "new-bin-prod-cfg-pace90|loss=1|rep=3", "kind": "rr-loaded", "max_ms": 2920.1, "p50_ms": 395.815, "p95_ms": 1920.553, "p99_ms": 2525.644, "rr_fail": 0, "rr_ok": 23}
+{"label":"new-bin-prod-cfg-pace90|loss=1|rep=3","kind":"wg-transfer","rx":244652968,"tx":137245592}
