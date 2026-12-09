@@ -1,6 +1,6 @@
 # Transport upgrade report (living document)
 
-Branch `dev/transport-upgrade`. Master untouched, nothing pushed or deployed. Last updated at commit `d54cd43` (see git log).
+Branch `dev/transport-upgrade`. Master untouched. Pushed for review as a draft PR; the RC line is `review/v1.1.0-rc.1`, the newer canary line `review/v1.2.0-canary.1` (see `docs/RELEASE-v1.2.0-canary.1.md`). Nothing in this branch is deployed to customers; the canary server runs on DE1 for one personal client.
 
 ## Completion checklist (evidence-backed; unchecked = not done)
 Legend: [x] done and verified, [~] partly, [ ] not done.
@@ -19,9 +19,9 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [x] Window-overshoot / retransmit / shaper-drop investigation — `overshoot2.jsonl`, `resend.jsonl` (section 2.3)
 - [x] Final default selection — client sndwnd 512→1024, rcvwnd 1024 kept (section 2.8; `final2.jsonl`, `final3.jsonl`)
 - [x] DE1-equivalent run (2 vCPU / 2 GB cgroup + competitor): throughput, CPU/Gbit, peak RSS, GC, goroutines, drops — section 2.7 (prod binary fails 4-stream load with ENOBUFS; new binary 0 failures, 44 MB RSS max)
-- [~] CPU + syscall profiling done, PGO measured and rejected (section 2.9); alloc/mutex profiles and AF_PACKET/sendmmsg NOT done
-- [~] Wire-level pacing measured on the WG path and rejected (2.6); FEC NOT evaluated
-- [~] Reliability scenarios run once each (section 2.10): all pass except one unexplained failure (400 ms / 5% loss / 1 Mbit download, 3 of 4 transfers); not repeated; leak check only ~4 min
+- [~] CPU + syscall + alloc + mutex/block profiling done, PGO measured and rejected (2.9, 3.3); AF_PACKET/sendmmsg deliberately deferred with data (3.3)
+- [~] Wire-level pacing measured on the WG path and rejected (2.6); FEC evaluated (3.4; stays opt-in)
+- [~] Reliability scenarios run once each (section 2.10): slow-link cell re-run (3.5): timeouts explain most failures, one early failure unexplained; leak check only ~4 min
 - [x] TCP-flags resend verified after server restart (section 2.11; 13 default-flag packets leak at recovery, then restored)
 - [x] Replay guard / connect_ack / autownd on the real path incl. master client vs guarded server — 8/8 ok (section 2.11)
 - [x] Release candidate v1.1.0-rc.1 built reproducibly (identical sha256 from two builds), provenance in `docs/RELEASE-v1.1.0-rc.1.md`; GitHub CI run still pending
@@ -242,3 +242,44 @@ leak/soak tests; replay protection review; the 99.9% request-success and 20% CPU
 
 ## Canary notes
 1. Upgrade servers first (no behaviour change for old clients). 2. Upgrade one client; confirm sessions stay `healthy` (`paqet_session_state`) and that TCP flag handling still works after 1 h (see TCPF note). 3. Only then set `connect_ack: true`. Rollback: previous binary. `conf.LoadFromFile` uses non-strict go-yaml `Unmarshal`, so the new `connect_ack`/`metrics` keys are ignored by older binaries (`internal/conf/yaml_test.go`).
+
+
+# Part 3: exit selection, macOS client, DE1 canary (2026-12-09; newer than the RC)
+
+## 3.1 Exit selection (`docs/EXITS.md`)
+Per-stream, server-side exits (`PTCPX`), authorised list (`PEXITS`), `auto` failover, egress denylist, stream cap, client control socket and per-connection SOCKS override. Lab e2e over the real pcap path (`lab/exits-e2e.sh`, `docs/bench/2026-12-09/exits-e2e-*.json`): **22/22 pass**: authorised list without upstream addresses; unknown exit rejected; new connections follow the changed exit while existing ones keep theirs; `reset` closes them; per-connection override independent of the global choice; loopback/`localhost` refused through every exit; `max_streams=8` enforced (6 of 14 refused) and capacity returns; `deny_private` refuses RFC1918; session recovers after server restart with the exit retained.
+
+## 3.2 DE1 envelope: 2 GB vs 4 GB (`de1x-2g-vs-4g.jsonl`, 3 reps per cell, cores 8-11, separate containers; 2 vCPU either way, canary build, aes-128-gcm, jitter 1 ms, 100 Mbit)
+Goodput mean over 3 reps (min-max): 2 GB: 90.0 [89.4-90.9] / 89.7 [89.6-89.9] down/up at 20 ms; 90.0 [89.8-90.4] / 89.9 [89.8-89.9] at 93 ms. 4 GB: 90.2 / 89.9 at 20 ms; 89.9 / 89.8 at 93 ms. **No difference** between 2 GB and 4 GB. Server CPU 2.0 s/Gbit (download) and 5.0 s/Gbit (upload); client 4.6 / 2.1; peak RSS 40 MB server, 36 MB client; zero CPU-throttle periods. Memory is not the constraint; 2 vCPU is. The earlier 2 GB results (2.7) remain the conservative profile.
+
+## 3.3 Allocation, mutex and block profiles; AF_PACKET decision (`prof2-x2.txt`, `profiles/`; 100 Mbit, 93 ms, 2 streams down)
+- Allocations (sampled): ~46 MB client / ~28 MB server over the window, dominated by kcp-go internals (`parse_data`, `segmentHeap.Pop`, `sendQueue.push`); our code: `socket.RecvHandle.Read` 24% of client allocations, `SendHandle.Write` 16% of server allocations (per-packet buffers). Candidate for pooling; not worth it at current rates.
+- Mutex contention: **112 µs (client) and 349 µs (server) in total**, all inside libpcap wait. Block profile: only idle waits (`selectgo`, `Cond.Wait`). **No lock contention to fix.**
+- AF_PACKET/`sendmmsg`: **deferred.** `pcap_sendpacket` is ~40% of server CPU (2.9) = ~0.8 CPU-s per Gbit, i.e. ~0.07 core at 90 Mbit. Batching cannot matter at the rates this transport carries here; revisit only for multi-hundred-Mbit servers.
+
+## 3.4 FEC
+Lab: 93 ms RTT, 100 Mbit, 4-stream 128 MiB-per-stream download, canary build, aes-128-gcm, windows 1024, 3 reps per cell (`fec.jsonl`, cores 2-5). Both ends must use the same `dshard/pshard` (wire-incompatible).
+
+- loss 0.2% 10-1  n=3 goodput 80.2 [80.2-80.3] retrans 1.1% srvCPU 1.9 s/Gbit fail=0
+- loss 0.2% 10-3  n=3 goodput 69.7 [69.7-69.7] retrans 0.0% srvCPU 2.2 s/Gbit fail=0
+- loss 0.2% 5-2   n=3 goodput 64.8 [64.8-64.8] retrans 0.0% srvCPU 2.2 s/Gbit fail=0
+- loss 0.2% none  n=3 goodput 55.3 [54.9-55.4] retrans 10.6% srvCPU 1.9 s/Gbit fail=0
+- loss 1% 10-1  n=3 goodput 61.9 [61.2-62.8] retrans 9.8% srvCPU 2.0 s/Gbit fail=0
+- loss 1% 10-3  n=3 goodput 70.2 [70.1-70.3] retrans 0.1% srvCPU 2.1 s/Gbit fail=0
+- loss 1% 5-2   n=3 goodput 64.7 [64.5-65.0] retrans 0.5% srvCPU 2.2 s/Gbit fail=0
+- loss 1% none  n=3 goodput 47.4 [47.4-47.5] retrans 10.0% srvCPU 1.9 s/Gbit fail=0
+- loss 3% 10-1  n=3 goodput 48.5 [48.2-49.0] retrans 12.6% srvCPU 2.1 s/Gbit fail=0
+- loss 3% 10-3  n=3 goodput 67.8 [66.9-68.7] retrans 2.7% srvCPU 2.1 s/Gbit fail=0
+- loss 3% 5-2   n=3 goodput 57.4 [57.2-57.7] retrans 7.3% srvCPU 2.3 s/Gbit fail=0
+- loss 3% none  n=3 goodput 38.6 [38.1-39.0] retrans 18.0% srvCPU 2.1 s/Gbit fail=0
+
+Reading: with loss >= 1%, `10-3` (30% parity) lifts goodput by +48% (1%) and +76% (3%) and nearly eliminates retransmits, but caps goodput near 70 of 100 Mbit because parity consumes the link; at 0.2% loss `10-1` (10% overhead) is best (+45%) while `10-3` is +26%. `10-1` is poor at >= 1% (49 Mbit at 3%). CPU is unchanged (~2 s/Gbit). **Decision: FEC stays off by default** (30% bandwidth tax on clean paths, wire-incompatible, loss on the real path is unmeasured); recommended opt-in for measured loss >= 1% is `10-3`, for ~0.2% `10-1`. Narrow evidence: one RTT, one direction, 3 reps, no jitter profile beyond 1 ms.
+
+## 3.5 Slow-link cell re-run (`slowlink-400ms-5pct-1mbit.jsonl`; 400 ms, 5% loss, 1 Mbit, 2 conns, 2 reps)
+512 KiB per connection (needs ~19 s, allowed 47 s): **8/8 transfers ok** (down 0.27-0.43 Mbit, up 0.50-0.83 Mbit). 2 MiB per connection (needs ~76 s at ~0.44 Mbit, allowed 53 s): up fails twice at 53.2 s (**the tool timeout**), down passed once (51.4 s, just under) and failed once at **13.95 s with 192 KiB moved, which is earlier than any timeout and remains unexplained**. Conclusion: mostly a load-tool timeout; one residual early failure under 5% loss at 400 ms needs a longer run with logs.
+
+## 3.6 DE1 canary deployment (isolated; details in vpn-infrastructure `docs/runbooks/paqetiyoos-mac-canary.md`)
+Applied with approval: unit + user + 3 port-scoped iptables lines (verified diff), key root-0600; all 11 customer/live units active before and after; routes/rules unchanged. Defect found and fixed: unit lacked `AF_NETLINK` (service crash-looped ~40 s before the fix).
+
+## 3.7 Soak (unchanged by any of the above; separate cores/containers)
+`RUNNING, NOT PASSED` (6.8 h of 72 h at the last check), no failures in non-injected cycles, 0 CPU-throttle periods; harness flags `client goroutines trend 0.52/h` (> 0.5/h) as an early warning.
