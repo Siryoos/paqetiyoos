@@ -14,7 +14,7 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [x] Replay / duplication / tamper / nonce tests + opt-in replay guard — `internal/tnet/kcp/security_test.go`, `replay_test.go`, `docs/SECURITY.md`
 - [x] Prometheus metrics (process, GC, allocs, server, autownd, TX queue, replay) — `internal/metrics`, `internal/server/stats.go`
 - [x] Alert rules pass `promtool check rules` (9 rules, Prometheus v2.55.1 on Homelab)
-- [~] Grafana dashboard JSON valid and metric names cross-checked against a live scrape — pending live scrape (`lab/check-metrics.py`)
+- [x] Dashboard + alert metric names cross-checked against a live server and client scrape (guard, ack and autownd enabled): 37 referenced, 60 exposed, 0 missing — `lab/check-metrics.py`, `docs/bench/2026-12-08/metrics-scrape/`
 - [~] CI gates written (`.github/workflows/ci.yml`: gofmt, vet, race, fuzz, govulncheck, perf gate, artifact validation, build+sha256); perf gate ran locally (up 2.55×, down 1.30× vs old defaults); the workflow has not run on GitHub
 - [x] Window-overshoot / retransmit / shaper-drop investigation — `overshoot2.jsonl`, `resend.jsonl` (section 2.3)
 - [x] Final default selection — client sndwnd 512→1024, rcvwnd 1024 kept (section 2.8; `final2.jsonl`, `final3.jsonl`)

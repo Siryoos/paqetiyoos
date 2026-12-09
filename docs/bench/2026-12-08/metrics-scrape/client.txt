@@ -1,0 +1,119 @@
+HTTP/1.0 200 OK
+Content-Type: text/plain; version=0.0.4
+Date: Wed, 09 Dec 2026 06:59:35 GMT
+
+# TYPE paqet_kcp_bytes_sent counter
+paqet_kcp_bytes_sent 1361
+# TYPE paqet_kcp_bytes_received counter
+paqet_kcp_bytes_received 6.7176885e+07
+# TYPE paqet_kcp_max_conn counter
+paqet_kcp_max_conn 1
+# TYPE paqet_kcp_active_opens counter
+paqet_kcp_active_opens 1
+# TYPE paqet_kcp_passive_opens counter
+paqet_kcp_passive_opens 0
+# TYPE paqet_kcp_curr_estab gauge
+paqet_kcp_curr_estab 1
+# TYPE paqet_kcp_in_errs counter
+paqet_kcp_in_errs 0
+# TYPE paqet_kcp_in_csum_errors counter
+paqet_kcp_in_csum_errors 0
+# TYPE paqet_kcp_kcp_in_errors counter
+paqet_kcp_kcp_in_errors 0
+# TYPE paqet_kcp_in_pkts counter
+paqet_kcp_in_pkts 53347
+# TYPE paqet_kcp_out_pkts counter
+paqet_kcp_out_pkts 1080
+# TYPE paqet_kcp_in_segs counter
+paqet_kcp_in_segs 53352
+# TYPE paqet_kcp_out_segs counter
+paqet_kcp_out_segs 43824
+# TYPE paqet_kcp_in_bytes counter
+paqet_kcp_in_bytes 7.0670573e+07
+# TYPE paqet_kcp_out_bytes counter
+paqet_kcp_out_bytes 1.074737e+06
+# TYPE paqet_kcp_retrans_segs counter
+paqet_kcp_retrans_segs 1
+# TYPE paqet_kcp_fast_retrans_segs counter
+paqet_kcp_fast_retrans_segs 0
+# TYPE paqet_kcp_early_retrans_segs counter
+paqet_kcp_early_retrans_segs 0
+# TYPE paqet_kcp_lost_segs counter
+paqet_kcp_lost_segs 1
+# TYPE paqet_kcp_repeat_segs counter
+paqet_kcp_repeat_segs 1711
+# TYPE paqet_kcp_fec_full_shards counter
+paqet_kcp_fec_full_shards 0
+# TYPE paqet_kcp_fec_parity_shards counter
+paqet_kcp_fec_parity_shards 0
+# TYPE paqet_kcp_fec_errs counter
+paqet_kcp_fec_errs 0
+# TYPE paqet_kcp_fec_recovered counter
+paqet_kcp_fec_recovered 0
+# TYPE paqet_kcp_fec_shard_set counter
+paqet_kcp_fec_shard_set 0
+# TYPE paqet_kcp_fec_shard_min counter
+paqet_kcp_fec_shard_min 0
+# TYPE paqet_kcp_ring_buffer_snd_queue counter
+paqet_kcp_ring_buffer_snd_queue 0
+# TYPE paqet_kcp_ring_buffer_rcv_queue counter
+paqet_kcp_ring_buffer_rcv_queue 0
+# TYPE paqet_kcp_ring_buffer_snd_buffer counter
+paqet_kcp_ring_buffer_snd_buffer 0
+# TYPE paqet_kcp_oob_packets counter
+paqet_kcp_oob_packets 0
+# TYPE paqet_goroutines gauge
+paqet_goroutines 22
+# TYPE paqet_heap_alloc_bytes gauge
+paqet_heap_alloc_bytes 6967328
+# TYPE paqet_sys_bytes gauge
+paqet_sys_bytes 26406074
+# TYPE paqet_gc_pause_total_seconds counter
+paqet_gc_pause_total_seconds 0.000118433
+# TYPE paqet_gc_cycles_total counter
+paqet_gc_cycles_total 3
+# TYPE paqet_heap_mallocs_total counter
+paqet_heap_mallocs_total 369100
+# TYPE paqet_heap_alloc_bytes_total counter
+paqet_heap_alloc_bytes_total 24068216
+# TYPE paqet_process_cpu_seconds_total counter
+paqet_process_cpu_seconds_total 1.8993350000000002
+# TYPE paqet_process_resident_memory_bytes gauge
+paqet_process_resident_memory_bytes 36638720
+# TYPE paqet_process_open_fds gauge
+paqet_process_open_fds 12
+# TYPE paqet_process_uptime_seconds gauge
+paqet_process_uptime_seconds 8.722183188
+# HELP paqet_autownd_adjustments_total adaptive window changes applied
+# TYPE paqet_autownd_adjustments_total counter
+paqet_autownd_adjustments_total 0
+# HELP paqet_autownd_budget_free_segments unallocated adaptive-window segment budget
+# TYPE paqet_autownd_budget_free_segments gauge
+paqet_autownd_budget_free_segments 98304
+# HELP paqet_session_active_streams open streams
+# TYPE paqet_session_active_streams gauge
+paqet_session_active_streams{session="1"} 0
+# HELP paqet_session_last_recovery_seconds duration of last recovery
+# TYPE paqet_session_last_recovery_seconds gauge
+paqet_session_last_recovery_seconds{session="1"} 0
+# HELP paqet_session_recoveries_total completed recoveries
+# TYPE paqet_session_recoveries_total counter
+paqet_session_recoveries_total{session="1"} 0
+# HELP paqet_session_rtt_seconds smoothed ping RTT
+# TYPE paqet_session_rtt_seconds gauge
+paqet_session_rtt_seconds{session="1"} 0.154062554
+# HELP paqet_session_state 0 healthy,1 degraded,2 recovering,3 failed
+# TYPE paqet_session_state gauge
+paqet_session_state{session="1"} 0
+# HELP paqet_session_streams_killed_total streams open when their session was replaced
+# TYPE paqet_session_streams_killed_total counter
+paqet_session_streams_killed_total{session="1"} 0
+# HELP paqet_tx_errors_total non-transient packet send errors
+# TYPE paqet_tx_errors_total counter
+paqet_tx_errors_total 0
+# HELP paqet_tx_queue_full_dropped_total packets dropped after a full TX queue persisted
+# TYPE paqet_tx_queue_full_dropped_total counter
+paqet_tx_queue_full_dropped_total 0
+# HELP paqet_tx_queue_full_retried_total sends retried after a full kernel TX queue
+# TYPE paqet_tx_queue_full_retried_total counter
+paqet_tx_queue_full_retried_total 0
