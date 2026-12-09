@@ -24,7 +24,7 @@ struct PaqetiyoosApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("Paqetiyoos (experimental)") {
+        WindowGroup("Paqetiyoos (experimental)", id: "main") {
             ContentView().environmentObject(model)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear { delegate.model = model; model.start() }
