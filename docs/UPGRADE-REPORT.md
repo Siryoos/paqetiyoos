@@ -128,6 +128,26 @@ Median Mbps, 100 Mbit link, 1 stream, sha256-verified, 0 failures in all 256 + 7
 
 Decision: client `sndwnd` 512 -> **1024**, client `rcvwnd` stays **1024**. Upload at 100 ms improves 42.9 -> 70.6 Mbps (6.5x over master's 10.8) and nothing else changes. The rcvwnd <= 768 idea from 2.2 is rejected: it recovers the 20 ms download (89.2) but costs 8-10% of high-RTT download (61.6 vs 69.3 at 100 ms, 32.3 vs 39.5 at 200 ms). Accepted trade-off: 20 ms, 0%-loss download is about 4% below master (85.9 vs 89.8); every other measured cell is equal or better, most by large margins. The server default is unchanged. Autownd stays opt-in. 2048 windows bring nothing over 1024 at <= 100 Mbit and double worst-case buffering.
 
+## 2.9 Profiling, cipher cost, PGO (lab: netns, 1 Gbit, 20 ms, 4-stream download, new binary, cores 12-19)
+Raw: `docs/bench/2026-12-08/profiles/` (pprof protos + top lists), `strace-server-new-rtt93-down.txt`, `crypto-cost.jsonl`, `pgo.jsonl`.
+
+**CPU profile (20 s, saturating, ~425 Mbps goodput on one KCP session):**
+- Server (sender): 76% in kcp `sendWorker`; **40% inside `pcap_sendpacket` (cgo, one syscall per packet)**, 24% AES-CFB `Encrypt`, 9% reading the destination socket. Client (receiver): 25% `Decrypt`, 17% pcap read, 22% writing to the SOCKS socket.
+- Syscalls (strace -c, 25 s, server, 93 ms, 100 Mbit; strace inflates time): 130,688 `sendto` (one per packet, no batching), 81,947 `nanosleep` (KCP update timers), 11,139 `futex`. The per-packet send is the structural cost; goroutine count stays at 22 and GC is negligible (2-5 cycles per run).
+- **AF_PACKET: not implemented, so not benchmarked.** libpcap's Linux send path is already a `send` on a packet socket; replacing it removes only the cgo transition, which is small next to the syscall itself. A real gain needs batching (`sendmmsg` or a TX ring), a larger change that is not attempted without the soak harness in place. Open item.
+
+**Cipher cost (3 reps, 1 Gbit, 4 streams x 256 MiB; medians):**
+
+| block | Mbps | CPU s/Gbit cli / srv |
+|---|---|---|
+| aes (CFB + CRC32, unauthenticated; default) | 425 | 1.43 / 1.91 |
+| aes-128-gcm (AEAD) | 454 | 1.21 / 1.46 |
+| none (lab only) | 457 | 1.16 / 1.37 |
+
+GCM is the cheapest real cipher (about 24% less server CPU than the default) and adds authentication, so it fixes the tamper gap in `docs/SECURITY.md` at no throughput cost. It is not wire compatible: both ends must switch together, so it stays opt-in and needs a coordinated cutover. With only 3 reps the exact percentages are rough; the direction is consistent across all three.
+
+**PGO (6 interleaved reps, profile merged from the runs above, same source and flags otherwise):** goodput 420-430 vs 420-430 Mbps; CPU s/Gbit cli 1.41 vs 1.41, srv 1.91 vs 1.86 (-2.6%, inside run-to-run noise). **Rejected**: no measurable benefit, extra build step and a profile file to maintain.
+
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)
