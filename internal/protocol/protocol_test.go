@@ -14,6 +14,8 @@ func TestRoundTrip(t *testing.T) {
 		{Type: PTCPA, Addr: &tnet.Addr{Host: "10.0.0.1", Port: 80}},
 		{Type: PUDP, Addr: &tnet.Addr{Host: "::1", Port: 53}},
 		{Type: PACK, Status: 0}, {Type: PACK, Status: 1},
+		{Type: PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: "example.com", Port: 443}},
+		{Type: PEXITS}, {Type: PEXITL, Body: []byte(`{"exits":[]}`)},
 	}
 	for _, c := range cases {
 		var buf bytes.Buffer
@@ -24,7 +26,7 @@ func TestRoundTrip(t *testing.T) {
 		if err := got.Read(&buf); err != nil {
 			t.Fatalf("%d: %v", c.Type, err)
 		}
-		if got.Type != c.Type || got.Status != c.Status || (c.Addr != nil && *got.Addr != *c.Addr) {
+		if got.Type != c.Type || got.Status != c.Status || got.Tag != c.Tag || string(got.Body) != string(c.Body) || (c.Addr != nil && *got.Addr != *c.Addr) {
 			t.Fatalf("mismatch: %+v vs %+v", got, c)
 		}
 	}

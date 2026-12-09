@@ -15,6 +15,7 @@ type Client struct {
 	pool    *pool
 	udpPool *udpPool
 	root    context.Context
+	ex      exitState
 }
 
 func New(cfg *conf.Conf) (*Client, error) {
@@ -23,6 +24,7 @@ func New(cfg *conf.Conf) (*Client, error) {
 		pool:    &pool{},
 		udpPool: newUDPPool(),
 	}
+	c.initExit()
 	return c, nil
 }
 

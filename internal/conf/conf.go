@@ -20,6 +20,12 @@ type Conf struct {
 	Server    Server    `yaml:"server"`
 	Transport Transport `yaml:"transport"`
 	Metrics   Metrics   `yaml:"metrics"`
+	// Exits/Egress: server side. Exit/Control: client side (default exit tag
+	// and local control socket). All optional; absent = v1.1 behaviour.
+	Exits   []Exit  `yaml:"exits"`
+	Egress  Egress  `yaml:"egress"`
+	Exit    string  `yaml:"exit"`
+	Control Control `yaml:"control"`
 }
 
 func LoadFromFile(path string) (*Conf, error) {
@@ -66,6 +72,7 @@ func (c *Conf) validate() error {
 
 	allErrors = append(allErrors, c.Log.validate()...)
 	allErrors = append(allErrors, c.Metrics.validate()...)
+	allErrors = append(allErrors, c.validateExits()...)
 	if c.Role == "client" && len(c.SOCKS5) == 0 && len(c.Forward) == 0 {
 		flog.Warnf("client mode enabled but no SOCKS5 or forward configurations found")
 	}
