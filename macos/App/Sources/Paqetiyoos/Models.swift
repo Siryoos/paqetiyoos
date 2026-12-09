@@ -22,7 +22,6 @@ struct Settings: Codable, Equatable {
     var domesticDns: [String] = []
     var internationalDns = "1.1.1.1"
     var alwaysDirect: [String] = []
-    var lanDirect = true
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
@@ -33,9 +32,8 @@ struct Settings: Codable, Equatable {
         domesticDns = try c.decodeIfPresent([String].self, forKey: .domesticDns) ?? []
         internationalDns = try c.decodeIfPresent(String.self, forKey: .internationalDns) ?? "1.1.1.1"
         alwaysDirect = try c.decodeIfPresent([String].self, forKey: .alwaysDirect) ?? []
-        lanDirect = try c.decodeIfPresent(Bool.self, forKey: .lanDirect) ?? true
     }
-    enum K: String, CodingKey { case iranSplit, killSwitch, autoReconnect, connectOnStart, domesticDns, internationalDns, alwaysDirect, lanDirect }
+    enum K: String, CodingKey { case iranSplit, killSwitch, autoReconnect, connectOnStart, domesticDns, internationalDns, alwaysDirect }
 }
 
 struct Profile: Codable, Equatable {

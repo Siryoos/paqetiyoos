@@ -26,7 +26,9 @@ final class AppModel: ObservableObject {
 
     var state: String { st?.state ?? "unknown" }
     var connected: Bool { state == "connected" }
-    var active: Bool { ["connecting", "connected", "reconnecting", "waiting"].contains(state) }
+    // "no-internet" still has a live tunnel that the user must disconnect;
+    // only a truly idle helper is inactive.
+    var active: Bool { !["disconnected", "unknown"].contains(state) }
     var helperUp: Bool { helperError == nil }
 
     func start() {
@@ -58,7 +60,7 @@ final class AppModel: ObservableObject {
             }
             last = (now, e.bytesSent, e.bytesRecv)
         } else { last = nil; upBps = 0; downBps = 0 }
-        if connected && (!wasConnected || exits.isEmpty) { refreshExits() }
+        if (connected || state == "no-internet") && (!wasConnected || exits.isEmpty) { refreshExits() }
         if let p = s.profile, selectedExit.isEmpty { selectedExit = p.exit }
     }
 
@@ -134,7 +136,7 @@ final class AppModel: ObservableObject {
             <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
             <plist version="1.0"><dict>
             <key>Label</key><string>com.paqetiyoos.app</string>
-            <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>\(exe)</string></array>
+            <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>\(xmlEsc(exe))</string></array>
             <key>RunAtLoad</key><true/>
             </dict></plist>
             """
@@ -152,7 +154,8 @@ final class AppModel: ObservableObject {
         let uid = getuid()
         let verb = uninstall ? "uninstall" : "install"
         let res = Bundle.main.resourcePath ?? ""
-        let cmd = "'\(script)' \(verb) \(uid) '\(res)'"
+        // Every component is single-quoted for the shell that osascript runs.
+        let cmd = "\(shq(script)) \(verb) \(uid) \(shq(res))"
         busy = true
         Task.detached {
             let ap = "do shell script \"\(cmd.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\" with administrator privileges"
@@ -192,4 +195,10 @@ func fmtBytes(_ b: UInt64) -> String { ByteCountFormatter.string(fromByteCount: 
 func fmtRate(_ bps: Double) -> String { String(format: "%.2f Mbit/s", bps * 8 / 1e6) }
 func fmtDur(_ s: Double) -> String {
     let i = Int(max(0, s)); return String(format: "%d:%02d:%02d", i / 3600, (i / 60) % 60, i % 60)
+}
+/// Single-quote a string for /bin/sh (`'` becomes `'\''`).
+func shq(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+func xmlEsc(_ s: String) -> String {
+    s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
 }

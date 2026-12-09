@@ -40,8 +40,15 @@ struct HelperClient {
         req += "\r\n"
         var out = Data(req.utf8)
         if let b = body { out.append(b) }
-        let w = out.withUnsafeBytes { write(fd, $0.baseAddress, out.count) }
-        guard w == out.count else { throw HelperError.unreachable("write failed") }
+        try out.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            var off = 0
+            while off < raw.count {
+                let n = write(fd, raw.baseAddress!.advanced(by: off), raw.count - off)
+                if n < 0 && errno == EINTR { continue }
+                guard n > 0 else { throw HelperError.unreachable("write failed (\(String(cString: strerror(errno))))") }
+                off += n
+            }
+        }
         var resp = Data()
         var buf = [UInt8](repeating: 0, count: 65536)
         while true {

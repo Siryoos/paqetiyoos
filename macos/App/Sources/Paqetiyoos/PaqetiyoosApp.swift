@@ -32,10 +32,23 @@ struct PaqetiyoosApp: App {
         MenuBarExtra {
             MenuBarContent().environmentObject(model)
         } label: {
-            Image(systemName: model.connected ? "lock.shield.fill" : (model.active ? "arrow.triangle.2.circlepath" : "lock.shield"))
+            if let icon = menuBarIcon {
+                Image(nsImage: icon)
+            } else {
+                Image(systemName: model.connected ? "lock.shield.fill" : (model.active ? "arrow.triangle.2.circlepath" : "lock.shield"))
+            }
         }
     }
 }
+
+/// Simplified monochrome menu-bar mark (template image: macOS tints it for
+/// light/dark mode and the menu-bar selection state).
+let menuBarIcon: NSImage? = {
+    guard let p = Bundle.main.path(forResource: "MenuBarTemplate", ofType: "png"),
+          let img = NSImage(contentsOfFile: p) else { return nil }
+    img.isTemplate = true
+    return img
+}()
 
 struct MenuBarContent: View {
     @EnvironmentObject var m: AppModel

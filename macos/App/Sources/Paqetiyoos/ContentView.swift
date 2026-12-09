@@ -246,9 +246,16 @@ struct AboutView: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Paqetiyoos for macOS").font(.title.bold())
-            Text("Release status: EXPERIMENTAL (personal canary). Not promoted to customer production.").foregroundColor(.orange)
-            Text("App \(appVersion)   Helper \(m.st?.version ?? "not running")")
+            HStack(spacing: 14) {
+                if let icon = NSApp.applicationIconImage {
+                    Image(nsImage: icon).resizable().frame(width: 72, height: 72)
+                }
+                VStack(alignment: .leading) {
+                    Text("Paqetiyoos for macOS").font(.title.bold())
+                    Text("Release status: EXPERIMENTAL (personal canary). Not promoted to customer production.").foregroundColor(.orange)
+                    Text("App \(appVersion)   Helper \(m.st?.version ?? "not running")")
+                }
+            }
             Divider()
             Text("Transport: Paqetiyoos (KCP + smux over raw TCP, TCP-only).").font(.callout)
             Text("Routing engine: sing-box (GPL-3.0-or-later, https://github.com/SagerNet/sing-box), bundled as a separate helper process. License text is in the app bundle. It adds roughly 40–90 MB RAM while connected.").font(.callout)
