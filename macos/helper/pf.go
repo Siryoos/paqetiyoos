@@ -15,16 +15,19 @@ var tokenRe = regexp.MustCompile(`Token\s*:\s*(\d+)`)
 //  1. RST suppression: the engine speaks raw TCP through pcap, so the kernel
 //     sees unexpected segments and would answer with RST, tearing the path
 //     down. Drop only RSTs from the engine's fixed port to the server.
-//  2. Kill switch (optional): on the physical interfaces only root-owned
-//     sockets (this helper, the engine, sing-box) and LAN/link-local traffic
-//     may leave; everything else is dropped, so a dead tunnel cannot leak.
+//  2. Kill switch (optional): on every physical interface (en*, bridge*) only
+//     sockets whose group is the dedicated _paqetiyoos group (set on the
+//     routing engine and nothing else; other root processes get no pass) and
+//     LAN/link-local traffic may leave; everything else is dropped, so a dead
+//     tunnel cannot leak. Wildcards (not the interfaces detected at connect
+//     time) keep the block in force across Wi-Fi/Ethernet and address changes.
 //     pcap-injected engine frames bypass pf by construction.
-func pfRules(server netip.Addr, serverPort string, localPort int, killSwitch bool, ifaces []string) string {
+func pfRules(server netip.Addr, serverPort string, localPort int, killSwitch bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "block drop out quick proto tcp from any port %d to %s port %s flags R/R\n", localPort, server, serverPort)
-	if killSwitch && len(ifaces) > 0 {
-		set := "{ " + strings.Join(ifaces, " ") + " }"
-		b.WriteString("pass out quick on " + set + " proto { tcp udp } all user 0\n")
+	if killSwitch {
+		set := "{ en* bridge* }"
+		b.WriteString("pass out quick on " + set + " proto { tcp udp } all group " + egressGroup + "\n")
 		b.WriteString("pass out quick on " + set + " inet from any to { 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 224.0.0.0/4 255.255.255.255 }\n")
 		b.WriteString("pass out quick on " + set + " inet6 from any to { fe80::/10 ff02::/16 }\n")
 		b.WriteString("pass out quick on " + set + " proto { tcp udp } from any port { 67 68 546 547 } to any\n") // DHCP
@@ -33,34 +36,45 @@ func pfRules(server netip.Addr, serverPort string, localPort int, killSwitch boo
 	return b.String()
 }
 
-type pfState struct{ Token string }
-
-func pfLoad(rules string, st *pfState) error {
-	f, err := os.CreateTemp("", "paqetiyoos-pf-*.conf")
+// pfLoad installs the anchor rules (in a file under runDir, root-only) and takes
+// one enable-reference if the caller has none. It returns the token to keep.
+func pfLoad(rules, token string) (string, error) {
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		return token, err
+	}
+	f, err := os.CreateTemp(runDir, "pf-*.conf")
 	if err != nil {
-		return err
+		return token, err
 	}
 	defer os.Remove(f.Name())
-	f.WriteString(rules)
-	f.Close()
-	if out, err := run("/sbin/pfctl", "-a", anchorName, "-f", f.Name()); err != nil {
-		return fmt.Errorf("pfctl load: %v: %s", err, strings.TrimSpace(out))
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return token, err
 	}
-	if st.Token == "" {
+	if _, err := f.WriteString(rules); err != nil {
+		f.Close()
+		return token, err
+	}
+	if err := f.Close(); err != nil {
+		return token, err
+	}
+	if out, err := run("/sbin/pfctl", "-a", anchorName, "-f", f.Name()); err != nil {
+		return token, fmt.Errorf("pfctl load: %v: %s", err, strings.TrimSpace(out))
+	}
+	if token == "" {
 		out, _ := run("/sbin/pfctl", "-E")
 		if m := tokenRe.FindStringSubmatch(out); m != nil {
-			st.Token = m[1]
+			token = m[1]
 		}
 	}
-	return nil
+	return token, nil
 }
 
 // pfClear removes only our anchor and releases only our enable-reference, so
 // the user's own pf configuration and state are untouched.
-func pfClear(st *pfState) {
+func pfClear(token string) {
 	run("/sbin/pfctl", "-a", anchorName, "-F", "all")
-	if st.Token != "" {
-		run("/sbin/pfctl", "-X", st.Token)
-		st.Token = ""
+	if token != "" {
+		run("/sbin/pfctl", "-X", token)
 	}
 }

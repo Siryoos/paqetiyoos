@@ -3,9 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -17,9 +20,10 @@ var (
 )
 
 const (
-	tunName    = "utun233"
-	socksAddr  = "127.0.0.1:1080"
-	anchorName = "com.apple/paqetiyoos"
+	tunName     = "utun233"
+	socksAddr   = "127.0.0.1:1080"
+	anchorName  = "com.apple/paqetiyoos"
+	egressGroup = "_paqetiyoos"
 )
 
 // PAQETIYOOS_TEST_ROOT redirects every path into a scratch directory so the
@@ -54,19 +58,33 @@ type Settings struct {
 	DomesticDNS      []string `json:"domestic_dns"`      // empty = ISP/DHCP resolvers captured at connect time
 	InternationalDNS string   `json:"international_dns"` // DoH server IP, resolved through the tunnel
 	AlwaysDirect     []string `json:"always_direct"`     // CIDRs or domain suffixes that never enter the tunnel
-	LANDirect        bool     `json:"lan_direct"`
 }
 
 func defaultSettings() Settings {
-	return Settings{IranSplit: true, KillSwitch: true, AutoReconnect: true, LANDirect: true,
+	return Settings{IranSplit: true, KillSwitch: true, AutoReconnect: true,
 		InternationalDNS: "1.1.1.1"}
 }
 
 var (
-	cfgMu    sync.Mutex
-	tagRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
-	domainRe = regexp.MustCompile(`^\.?[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+	cfgMu   sync.Mutex
+	tagRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
+	labelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 )
+
+// validDomainSuffix accepts a DNS suffix (leading dot allowed): one or more
+// labels, each 1-63 chars of a-z 0-9 -, not starting/ending with a hyphen.
+func validDomainSuffix(d string) bool {
+	d = strings.TrimPrefix(d, ".")
+	if len(d) == 0 || len(d) > 253 {
+		return false
+	}
+	for _, l := range strings.Split(d, ".") {
+		if !labelRe.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
 
 func readJSON(name string, v any) error {
 	b, err := os.ReadFile(filepath.Join(supportDir, name))
@@ -102,18 +120,39 @@ func loadProfile() (Profile, error) {
 	return p, err
 }
 
+var (
+	keyRe   = regexp.MustCompile(`^[A-Za-z0-9+/=_.-]{8,128}$`)
+	nameRe  = regexp.MustCompile(`^[A-Za-z0-9 ._-]{0,64}$`)
+	blockOK = map[string]bool{"aes": true, "aes-128": true, "aes-128-gcm": true, "aes-192": true, "salsa20": true}
+)
+
+// validate is strict on purpose: these values are rendered into the config of
+// a root process, so nothing outside a tight charset/range may pass.
 func (p *Profile) validate() error {
 	if p.Server == "" {
 		return fmt.Errorf("server address is required")
 	}
-	if _, _, err := splitHostPortIP(p.Server); err != nil {
+	a, port, err := splitHostPortIP(p.Server)
+	if err != nil {
 		return err
 	}
-	if p.Key == "" {
-		return fmt.Errorf("key is required")
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("server port out of range")
+	}
+	if a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() || a.Is6() {
+		return fmt.Errorf("server must be a unicast IPv4 address")
+	}
+	if !keyRe.MatchString(p.Key) {
+		return fmt.Errorf("key is required (8-128 characters from A-Z a-z 0-9 + / = _ . -)")
 	}
 	if p.Block == "" {
 		p.Block = "aes-128-gcm"
+	}
+	if !blockOK[p.Block] {
+		return fmt.Errorf("unsupported cipher %q", p.Block)
+	}
+	if !nameRe.MatchString(p.Name) {
+		return fmt.Errorf("profile name has unsupported characters")
 	}
 	if p.LocalPort == 0 {
 		p.LocalPort = 32101
@@ -124,20 +163,52 @@ func (p *Profile) validate() error {
 	if p.Exit != "" && !tagRe.MatchString(p.Exit) {
 		return fmt.Errorf("bad exit tag")
 	}
+	if (p.Sndwnd != 0 && (p.Sndwnd < 32 || p.Sndwnd > 65535)) || (p.Rcvwnd != 0 && (p.Rcvwnd < 32 || p.Rcvwnd > 65535)) {
+		return fmt.Errorf("window size out of range (32-65535)")
+	}
+	if p.MTU != 0 && (p.MTU < 576 || p.MTU > 1500) {
+		return fmt.Errorf("mtu out of range (576-1500)")
+	}
 	return nil
 }
 
 func (s *Settings) validate() error {
+	if len(s.DomesticDNS) > 8 {
+		return fmt.Errorf("at most 8 domestic resolvers")
+	}
 	for _, d := range s.DomesticDNS {
 		if !isIP(d) {
 			return fmt.Errorf("domestic dns %q is not an IP", d)
 		}
+		if a, err := netip.ParseAddr(d); err == nil && (a.IsUnspecified() || a.IsMulticast()) {
+			return fmt.Errorf("domestic dns %q is not a unicast address", d)
+		}
 	}
-	if s.InternationalDNS != "" && !isIP(s.InternationalDNS) {
-		return fmt.Errorf("international dns must be an IP")
+	if s.InternationalDNS != "" {
+		a, err := netip.ParseAddr(s.InternationalDNS)
+		if err != nil {
+			return fmt.Errorf("international dns must be an IP")
+		}
+		if a.IsUnspecified() || a.IsMulticast() {
+			return fmt.Errorf("international dns must be a unicast address")
+		}
+	}
+	if len(s.AlwaysDirect) > 512 {
+		return fmt.Errorf("too many always_direct entries (max 512)")
 	}
 	for _, d := range s.AlwaysDirect {
-		if !isCIDR(d) && !domainRe.MatchString(d) {
+		if len(d) > 253 {
+			return fmt.Errorf("always_direct entry too long")
+		}
+		if isCIDR(d) {
+			p, _ := netip.ParsePrefix(d)
+			if !p.Addr().Is4() {
+				return fmt.Errorf("always_direct %q: only IPv4 CIDRs are supported (IPv6 is rejected by policy)", d)
+			}
+			if p.Bits() == 0 {
+				return fmt.Errorf("always_direct %q would send everything direct; refusing", d)
+			}
+		} else if !validDomainSuffix(d) {
 			return fmt.Errorf("always_direct entry %q is neither CIDR nor domain suffix", d)
 		}
 	}

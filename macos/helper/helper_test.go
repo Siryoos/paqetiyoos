@@ -12,22 +12,25 @@ import (
 
 func TestPfRules(t *testing.T) {
 	srv := netip.MustParseAddr("198.51.100.7")
-	r := pfRules(srv, "9443", 32101, true, []string{"en0", "en1"})
+	r := pfRules(srv, "9443", 32101, true)
 	for _, want := range []string{
 		"block drop out quick proto tcp from any port 32101 to 198.51.100.7 port 9443 flags R/R",
-		"pass out quick on { en0 en1 } proto { tcp udp } all user 0",
-		"block drop out quick on { en0 en1 } all",
+		"pass out quick on { en* bridge* } proto { tcp udp } all group _paqetiyoos",
+		"block drop out quick on { en* bridge* } all",
 	} {
 		if !strings.Contains(r, want) {
 			t.Errorf("missing %q in\n%s", want, r)
 		}
+	}
+	if strings.Contains(r, "user 0") {
+		t.Error("kill switch must not pass every root-owned process")
 	}
 	// the last rule must be the catch-all block (quick rules above it win)
 	lines := strings.Split(strings.TrimSpace(r), "\n")
 	if !strings.HasPrefix(lines[len(lines)-1], "block drop out quick on") {
 		t.Error("kill-switch block must come last")
 	}
-	if off := pfRules(srv, "9443", 32101, false, []string{"en0"}); strings.Contains(off, "block drop out quick on") {
+	if off := pfRules(srv, "9443", 32101, false); strings.Contains(off, "block drop out quick on") {
 		t.Error("kill switch off must not block anything but the RST")
 	}
 }
@@ -66,7 +69,7 @@ func TestSettingsValidation(t *testing.T) {
 			t.Errorf("%+v must be rejected", bad)
 		}
 	}
-	p := Profile{Server: "dns.example:9443", Key: "k"}
+	p := Profile{Server: "dns.example:9443", Key: "goodkey-123"}
 	if p.validate() == nil {
 		t.Error("hostname server must be rejected (no DNS before the tunnel)")
 	}
@@ -146,5 +149,31 @@ func TestEngineYAML(t *testing.T) {
 	}
 	if strings.Contains(y, "exit_override") {
 		t.Log("override must be opt-in by the helper only")
+	}
+}
+
+func TestProfileValidation(t *testing.T) {
+	ok := Profile{Server: "198.51.100.7:9443", Key: "Abcdefgh12345678", Block: "aes-128-gcm"}
+	if err := ok.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mut := range map[string]func(*Profile){
+		"yaml injection in key": func(p *Profile) { p.Key = "abcdefgh\"\nlisten: 0.0.0.0:1" },
+		"newline in name":       func(p *Profile) { p.Name = "a\nb" },
+		"unknown cipher":        func(p *Profile) { p.Block = "aes\nrole: server" },
+		"short key":             func(p *Profile) { p.Key = "k" },
+		"loopback server":       func(p *Profile) { p.Server = "127.0.0.1:9443" },
+		"ipv6 server":           func(p *Profile) { p.Server = "[2001:db8::1]:9443" },
+		"huge window":           func(p *Profile) { p.Sndwnd = 1 << 30 },
+		"tiny mtu":              func(p *Profile) { p.MTU = 10 },
+		"low local port":        func(p *Profile) { p.LocalPort = 22 },
+		"bad exit tag":          func(p *Profile) { p.Exit = "../x" },
+		"server port zero":      func(p *Profile) { p.Server = "198.51.100.7:0" },
+	} {
+		p := ok
+		mut(&p)
+		if p.validate() == nil {
+			t.Errorf("%s must be rejected", name)
+		}
 	}
 }

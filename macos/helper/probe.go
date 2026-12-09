@@ -16,6 +16,8 @@ import (
 func bytesReader(b []byte) io.Reader { return bytes.NewReader(b) }
 
 // Probe is an observed exit identity.
+var probeFn = probeExit
+
 type Probe struct {
 	Exit      string  `json:"exit"`
 	IP        string  `json:"ip"`

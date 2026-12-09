@@ -16,25 +16,36 @@ import (
 
 type proc struct {
 	name string
+	exe  string
 	cmd  *exec.Cmd
 	done chan struct{}
 	err  error
 }
 
-func startProc(name, bin string, args []string, logName string) (*proc, error) {
+func startProc(name, bin string, args []string, logName string, gid int) (*proc, error) {
 	os.MkdirAll(logDir, 0o755)
-	lf, err := os.OpenFile(filepath.Join(logDir, logName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
+	logPath := filepath.Join(logDir, logName)
+	// Keep logs bounded: the daemon runs for months, one previous file is enough
+	// for diagnostics and the GUI only reads the tail anyway.
+	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 5<<20 {
+		os.Rename(logPath, logPath+".1")
+	}
+	lf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Stdout, cmd.Stderr = lf, lf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if gid > 0 {
+		// stay root (TUN needs it) but carry the egress group the kill switch passes
+		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: 0, Gid: uint32(gid), NoSetGroups: true}
+	}
 	if err := cmd.Start(); err != nil {
 		lf.Close()
 		return nil, err
 	}
-	p := &proc{name: name, cmd: cmd, done: make(chan struct{})}
+	p := &proc{name: name, exe: bin, cmd: cmd, done: make(chan struct{})}
 	go func() { p.err = cmd.Wait(); lf.Close(); close(p.done) }()
 	return p, nil
 }
