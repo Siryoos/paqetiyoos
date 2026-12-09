@@ -78,7 +78,7 @@ codesign --force --deep -s - "$A" 2>&1 | tail -1
   echo "  \"version\": \"$VER\", \"commit\": \"$COMMIT\", \"tree\": \"$DIRTY\","
   echo "  \"built\": \"$(date -u +%FT%TZ)\", \"go\": \"$(go version | cut -d' ' -f3)\", \"swift\": \"$(swift --version 2>&1 | head -1 | tr -d '\"')\","
   echo "  \"sha256\": {"
-  for f in "$D/paqetiyoos" "$D/paqetiyoos-helper" "$V/sing-box" "$APPBIN" "$V/rules/geoip-ir.srs" "$V/rules/geosite-ir.srs"; do
+  for f in "$D/paqetiyoos" "$D/paqetiyoos-helper" "$V/sing-box" "$A/Contents/MacOS/Paqetiyoos" "$V/rules/geoip-ir.srs" "$V/rules/geosite-ir.srs"; do
     echo "    \"$(basename "$f")\": \"$(shasum -a 256 "$f" | cut -d' ' -f1)\","
   done
   echo "    \"_\": \"\""
