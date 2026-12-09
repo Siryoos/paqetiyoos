@@ -198,3 +198,28 @@ func contains(s, sub string) bool {
 		return false
 	})()
 }
+
+func TestAutoFailover(t *testing.T) {
+	up, got := fakeSocks(t)
+	s := newSrv([]conf.Exit{
+		{Tag: "dead", Kind: "socks5", Socks: "127.0.0.1:1"}, // nothing listens
+		{Tag: "live", Kind: "socks5", Socks: up},
+		{Tag: "auto", Kind: "auto", Members: []string{"dead", "live"}},
+	}, true)
+	cl, sv := net.Pipe()
+	go s.handleTCPX(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "auto", Addr: &tnet.Addr{Host: "example.com", Port: 443}})
+	var a protocol.Proto
+	cl.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := a.Read(cl); err != nil || a.Status != protocol.AckOK {
+		t.Fatalf("auto must fail over to the live member: %v %+v", err, a)
+	}
+	select {
+	case <-got:
+	case <-time.After(2 * time.Second):
+		t.Fatal("live member not used")
+	}
+	if autoHint("auto").Load() != 1 {
+		t.Fatal("hint should now point at the live member")
+	}
+	cl.Close()
+}
