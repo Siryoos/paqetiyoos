@@ -6,12 +6,12 @@
 # All three sit on an isolated docker bridge; tc-netem is applied ONLY to paqet's client<->server frames.
 # usage: de1.sh up | down | start | measure <label> <labtool args> | sample | exec <cli|srv|sink> cmd...
 set -euo pipefail
-IMG=${IMG:-paqet-lab:5}; NET=paqet-lab-net; SUB=172.29.77
+IMG=${IMG:-paqet-lab:6}; NET=paqet-lab-net; SUB=172.29.77
 : "${BIN:=/opt/bin/paqet-new}" "${RTT_MS:=20}" "${JITTER_MS:=0}" "${LOSS:=0}" "${RATE_UP:=100}" "${RATE_DOWN:=100}"
 : "${QLIM:=3000}" "${KEY:=lab-secret-key}" "${KCP_MODE:=fast}" "${CONN:=1}" "${BLOCK:=aes}"
 : "${COMPETE_CPU:=0.4}" "${COMPETE_MEM:=400}" "${OUT:=$HOME/paqet-lab-results}" "${EXTRA_TOP:=}" "${EXTRA_KCP:=}"
 mkdir -p "$OUT"
-ex() { local c=$1; shift; docker exec "$c" "$@"; }
+ex() { local c=$1; shift; docker exec -i "$c" "$@"; }
 mac() { ex "$1" cat /sys/class/net/eth0/address; }
 
 down() { docker rm -f de1-srv lab-cli lab-sink >/dev/null 2>&1 || true; docker network rm $NET >/dev/null 2>&1 || true; }
@@ -94,7 +94,7 @@ Y
     echo 'metrics: {listen: "127.0.0.1:9100", pprof: true}'; echo "$EXTRA_TOP"; } | ex lab-cli bash -c 'cat > /tmp/cli.yaml'
   ex de1-srv sed -i -E '/^ *(sndwnd|rcvwnd): *$/d' /tmp/srv.yaml
   ex lab-cli sed -i -E '/^ *(sndwnd|rcvwnd): *$/d' /tmp/cli.yaml
-  ex de1-srv bash -c "pkill -f 'labtool burn' || true; nohup $BIN run -c /tmp/srv.yaml >/tmp/srv.log 2>&1 &"
+  ex de1-srv bash -c "pkill -f '[l]abtool burn' || true; nohup $BIN run -c /tmp/srv.yaml >/tmp/srv.log 2>&1 &"
   if [ "$COMPETE_CPU" != 0 ]; then ex de1-srv bash -c "nohup /opt/bin/labtool burn -duty $COMPETE_CPU -mem $COMPETE_MEM -procs 2 >/dev/null 2>&1 &"; fi
   sleep 1
   ex lab-cli bash -c "nohup $BIN run -c /tmp/cli.yaml >/tmp/cli.log 2>&1 &"
@@ -102,9 +102,9 @@ Y
   echo "client did not come up"; ex lab-cli cat /tmp/cli.log; ex de1-srv cat /tmp/srv.log; return 1
 }
 
-ticks() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); do read -r -a f < /proc/$p/stat; echo $(( ${f[13]} + ${f[14]} )); done | awk "{s+=\$1} END{print s+0}"'; }
+ticks() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|prod|rc) run -c"); do read -r -a f < /proc/$p/stat; echo $(( ${f[13]} + ${f[14]} )); done | awk "{s+=\$1} END{print s+0}"'; }
 throttled() { ex de1-srv awk '/nr_throttled|throttled_usec/{printf "%s=%s ",$1,$2}' /sys/fs/cgroup/cpu.stat; }
-rss_kb() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|rc) run -c"); do awk "/VmHWM/{print \$2}" /proc/$p/status; done | awk "{s+=\$1} END{print s+0}"'; }
+rss_kb() { ex "$1" bash -c 'for p in $(pgrep -f "[p]aqet-(base|new|prod|rc) run -c"); do awk "/VmHWM/{print \$2}" /proc/$p/status; done | awk "{s+=\$1} END{print s+0}"'; }
 
 mscrape() { # container port -> "goroutines mallocs gc_cycles gc_pause_s heap_alloc_total fds tx_dropped"
   ex "$1" bash -c "exec 3<>/dev/tcp/127.0.0.1/$2; printf 'GET /metrics HTTP/1.0\\r\\n\\r\\n' >&3; cat <&3" 2>/dev/null | awk '/^paqet_goroutines /{g=$2} /^paqet_heap_mallocs_total /{m=$2} /^paqet_gc_cycles_total /{c=$2} /^paqet_gc_pause_total_seconds /{p=$2} /^paqet_heap_alloc_bytes_total /{a=$2} /^paqet_process_open_fds /{f=$2} /^paqet_tx_queue_full_dropped_total /{t=$2} END{print g+0, m+0, c+0, p+0, a+0, f+0, t+0}'
@@ -116,7 +116,7 @@ gpeak() { # container port seconds -> peak goroutines sampled each second
 measure() {
   local label=$1; shift
   local ms0 ml0 ms1 ml1; ms0=$(mscrape de1-srv 9101); ml0=$(mscrape lab-cli 9100)
-  if [ -n "${STRACE:-}" ]; then ex de1-srv bash -c "pid=\$(pgrep -f '[p]aqet-(base|new|rc) run -c' | head -1); nohup timeout ${STRACE} strace -c -f -p \$pid -o /tmp/strace.out >/dev/null 2>&1 &"; fi
+  if [ -n "${STRACE:-}" ]; then ex de1-srv bash -c "pid=\$(pgrep -f '[p]aqet-(base|new|prod|rc) run -c' | head -1); nohup timeout ${STRACE} strace -c -f -p \$pid -o /tmp/strace.out >/dev/null 2>&1 &"; fi
   local c0 s0 c1 s1; c0=$(ticks lab-cli); s0=$(ticks de1-srv)
   local th0; th0=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
   local out; out=$(ex lab-cli /opt/bin/labtool fetch -target $SUB.4:7000 "$@")
