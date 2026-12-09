@@ -124,6 +124,9 @@ func Serve(ctx context.Context, addr string, withPprof bool) error {
 		rw.Write([]byte(b.String()))
 	})
 	if withPprof {
+		// contention/blocking profiles are only sampled while pprof is enabled (diagnostics only)
+		runtime.SetMutexProfileFraction(10)
+		runtime.SetBlockProfileRate(1_000_000)
 		mux.HandleFunc("/debug/pprof/", pprof.Index)
 		mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
 		mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
