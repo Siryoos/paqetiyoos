@@ -19,7 +19,7 @@ down() { docker rm -f de1-srv lab-cli lab-sink >/dev/null 2>&1 || true; docker n
 up() {
   down
   docker network create --internal --subnet $SUB.0/24 $NET >/dev/null
-  local common="--rm=false --network $NET --cap-add NET_ADMIN --cap-add NET_RAW --security-opt apparmor=unconfined --pids-limit 4096"
+  local common="--rm=false --network $NET --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SYS_PTRACE --security-opt apparmor=unconfined --pids-limit 4096"
   docker run -d --name de1-srv $common --ip $SUB.2 --cpus 2 --memory 2g --memory-swap 2g --cpuset-cpus ${DE1_CPUSET:-12-15} $IMG sleep infinity >/dev/null
   docker run -d --name lab-cli $common --ip $SUB.3 --cpus 4 --memory 4g --memory-swap 4g --cpuset-cpus ${CLI_CPUSET:-16-19} $IMG sleep infinity >/dev/null
   docker run -d --name lab-sink $common --ip $SUB.4 --cpus 2 --memory 2g --cpuset-cpus ${CLI_CPUSET:-16-19} $IMG sleep infinity >/dev/null
@@ -115,14 +115,14 @@ gpeak() { # container port seconds -> peak goroutines sampled each second
 
 measure() {
   local label=$1; shift
-  local ms0 ml0 ms1 ml1; ms0=$(mscrape de1-srv 9101); ml0=$(mscrape lab-cli 9100)
+  local ms0 ml0 ms1 ml1; ms0=$(mscrape de1-srv 9101 || echo "0 0 0 0 0 0 0"); ml0=$(mscrape lab-cli 9100 || echo "0 0 0 0 0 0 0")
   if [ -n "${STRACE:-}" ]; then ex de1-srv bash -c "pid=\$(pgrep -f '[p]aqet-(base|new|prod|rc) run -c' | head -1); nohup timeout ${STRACE} strace -c -f -p \$pid -o /tmp/strace.out >/dev/null 2>&1 &"; fi
   local c0 s0 c1 s1; c0=$(ticks lab-cli); s0=$(ticks de1-srv)
   local th0; th0=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
   local out; out=$(ex lab-cli /opt/bin/labtool fetch -target $SUB.4:7000 "$@")
   c1=$(ticks lab-cli); s1=$(ticks de1-srv)
   local th1; th1=$(ex de1-srv awk '/nr_throttled/{print $2}' /sys/fs/cgroup/cpu.stat)
-  ms1=$(mscrape de1-srv 9101); ml1=$(mscrape lab-cli 9100)
+  ms1=$(mscrape de1-srv 9101 || echo "0 0 0 0 0 0 0"); ml1=$(mscrape lab-cli 9100 || echo "0 0 0 0 0 0 0")
   python3 - "$label" "$out" "$(( c1 - c0 ))" "$(( s1 - s0 ))" "$(rss_kb lab-cli)" "$(rss_kb de1-srv)" "$(( th1 - th0 ))" "$ms0" "$ms1" "$ml0" "$ml1" <<'PY' | tee -a $OUT/de1-results.jsonl
 import sys,json
 label,out,c,s,rc,rs,th,ms0,ms1,ml0,ml1=sys.argv[1:]; hz=100

@@ -94,6 +94,24 @@ Findings (n=3, so differences under ~10% are within noise; run-to-run spread is 
 - At 1% loss UDP datagram loss is 2.8-3.7% in tunnel (forwarder channel overflow plus HOL stalls), higher than native UDP's 1-2%: reliable-ordered carriage turns WG's loss-tolerance into stalls.
 - **Not trustworthy:** the `rss-peak-kb` rows are identical for every config (30.7 / 36.4 MB). Cause found: `lab.sh` teardown did not match `paqet-prod`, so 7 idle prod client/server pairs from earlier runs stayed alive and `pgrep | head -1` read the oldest pair every time. No RSS conclusion is drawn from campaign 2. The leftover idle processes (about 26 MB RSS each, no traffic) were also present during later prod-binary runs; their effect on goodput is expected to be small but is not measured. Both scripts are fixed in the next commit; RSS will be re-measured in the DE1-equivalent run. DE1 live RSS is 21 MB.
 
+## 2.7 DE1-equivalent lab (`de1-equiv.jsonl`, `de1-equiv-prod.jsonl`; driver `lab/de1-campaign.sh`)
+Server in a container limited to 2 CPUs / 2 GiB (swap off) with a competing 0.4-CPU / 400 MB burner inside the same cgroup; client and sink in separate cgroups on an isolated docker bridge; netem on paqet's frames only (100 Mbit each way, 1 ms jitter); SOCKS5 load, 4 streams x 32 MiB, 3 reps per cell, sha256 verified. "prod-cfg" = production windows 2048/2048, mtu 1400 (mode fast, not the exact live manual params). Medians; whole-run process CPU per Gbit moved, client / server.
+
+| RTT | Variant | Down Mbps | Up Mbps | CPU s/Gbit down (cli/srv) | Peak RSS MB (cli/srv) | Failures |
+|---|---|---|---|---|---|---|
+| 20 | prod binary, prod cfg | 2.4 | 0 | 12.0 / 8.3 | 25 / 30 | **12/12 down, 12/12 up** |
+| 20 | new binary, prod cfg | 87.4 | 88.2 | 6.0 / 2.5 | 41 / 44 | 0 |
+| 20 | new binary, new defaults | 90.8 | 91.7 | 6.0 / 2.4 | 32 / 39 | 0 |
+| 93 | prod binary, prod cfg | 11.4 | 0 | 7.6 / 3.7 | 26 / 32 | **12/12 down, 12/12 up** |
+| 93 | new binary, prod cfg | 88.2 | 88.4 | 6.0 / 2.4 | 40 / 43 | 0 |
+| 93 | new binary, new defaults | 90.2 | **51.4** | 6.0 / 2.3 | 33 / 40 | 0 |
+
+- No CPU throttling (cgroup `nr_throttled` = 0), no TX-queue drops, 22 goroutines, 2-5 GC cycles per run, fds 12-13 in every new-binary run. 2 GiB is not a constraint: peak RSS is 44 MB.
+- **The production binary fails every 4-stream transfer here** with `send: No buffer space available` (`pcap_sendpacket` ENOBUFS treated as fatal; same defect as the large-buffer collapse fixed by `internal/socket/txerr.go`). Cause confirmed from the server log. Caveat: the lab's veth has a 1000-packet TX queue, a real NIC's behaviour differs, and the live DE1 client has run for weeks, so this shows exposure to burst load rather than a certain production failure. Its WG-tunnel runs (2.6) worked because WG traffic stays well below the queue limit.
+- **Defect in the new defaults, found here:** client `sndwnd` 512 caps upload at 51 Mbps at 93 ms RTT versus 88 with 2048 (window x MTU / RTT = 512 x 1400 x 8 / 0.093 = 62 Mbps ceiling). The earlier conclusion that client sndwnd is irrelevant came from download-direction tests and is wrong for uploads. Action: raise client `sndwnd` default (>= 1024) and re-validate together with the `rcvwnd` <= 768 fix from 2.2.
+- Syscall (strace) profile: first attempt produced empty files (containers lacked SYS_PTRACE); capability added, re-run pending.
+- Limits: 3 reps; lab host carries unrelated load (load average 5-8); SOCKS5 workload, not WG; production-parity config is approximate.
+
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)
