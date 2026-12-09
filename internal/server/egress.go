@@ -1,0 +1,245 @@
+package server
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"paqet/internal/conf"
+	"paqet/internal/flog"
+	"paqet/internal/pkg/buffer"
+	"paqet/internal/protocol"
+	"paqet/internal/tnet"
+)
+
+var (
+	errDenied = errors.New("destination denied by egress policy")
+	cgnat     = netip.MustParsePrefix("100.64.0.0/10")
+)
+
+var statStreamsExit atomic.Int64
+var streamsOpen atomic.Int64
+
+// denied reports whether ip must never be dialled on behalf of a client.
+func (s *Server) denied(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if s.cfg.Egress.DenyPrivate {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+			ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() || cgnat.Contains(ip) {
+			return true
+		}
+	}
+	for _, p := range s.cfg.Egress.Prefixes {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// deniedHost screens a destination as the client wrote it (before any DNS).
+func (s *Server) deniedHost(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return s.denied(ip)
+	}
+	if !s.cfg.Egress.DenyPrivate {
+		return false
+	}
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") ||
+		strings.HasSuffix(h, ".internal") || strings.HasSuffix(h, ".lan") || !strings.Contains(h, ".")
+}
+
+func (s *Server) exitByTag(tag string) *conf.Exit {
+	for i := range s.cfg.Exits {
+		if s.cfg.Exits[i].Tag == tag {
+			return &s.cfg.Exits[i]
+		}
+	}
+	return nil
+}
+
+// dialDirect dials from this host; the resolved address is re-checked in the
+// dialer's Control hook so DNS answers cannot smuggle in a private address.
+func (s *Server) dialDirect(ctx context.Context, addr string) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 8 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		h, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return errDenied
+		}
+		ip, err := netip.ParseAddr(h)
+		if err != nil || s.denied(ip) {
+			return errDenied
+		}
+		return nil
+	}}
+	return d.DialContext(ctx, "tcp", addr)
+}
+
+// dialSocks performs an unauthenticated SOCKS5 CONNECT to a loopback upstream.
+// The destination host is sent unresolved (ATYP domain) so name resolution
+// happens at the exit, not on this host.
+func dialSocks(ctx context.Context, upstream, host string, port int) (net.Conn, error) {
+	d := &net.Dialer{Timeout: 4 * time.Second}
+	c, err := d.DialContext(ctx, "tcp", upstream)
+	if err != nil {
+		return nil, err
+	}
+	c.SetDeadline(time.Now().Add(20 * time.Second))
+	fail := func(e error) (net.Conn, error) { c.Close(); return nil, e }
+	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
+		return fail(err)
+	}
+	var rep [2]byte
+	if _, err := io.ReadFull(c, rep[:]); err != nil {
+		return fail(err)
+	}
+	if rep[0] != 5 || rep[1] != 0 {
+		return fail(fmt.Errorf("socks5 method refused"))
+	}
+	req := []byte{5, 1, 0}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if ip.Is4() {
+			a := ip.As4()
+			req = append(append(req, 1), a[:]...)
+		} else {
+			a := ip.As16()
+			req = append(append(req, 4), a[:]...)
+		}
+	} else {
+		if len(host) > 255 {
+			return fail(errDenied)
+		}
+		req = append(append(req, 3, byte(len(host))), host...)
+	}
+	req = binary.BigEndian.AppendUint16(req, uint16(port))
+	if _, err := c.Write(req); err != nil {
+		return fail(err)
+	}
+	var h [4]byte
+	if _, err := io.ReadFull(c, h[:]); err != nil {
+		return fail(err)
+	}
+	if h[1] != 0 {
+		return fail(fmt.Errorf("socks5 connect failed: rep=%d", h[1]))
+	}
+	var skip int
+	switch h[3] {
+	case 1:
+		skip = 4 + 2
+	case 4:
+		skip = 16 + 2
+	case 3:
+		var l [1]byte
+		if _, err := io.ReadFull(c, l[:]); err != nil {
+			return fail(err)
+		}
+		skip = int(l[0]) + 2
+	default:
+		return fail(fmt.Errorf("socks5 bad atyp"))
+	}
+	if _, err := io.CopyN(io.Discard, c, int64(skip)); err != nil {
+		return fail(err)
+	}
+	c.SetDeadline(time.Time{})
+	return c, nil
+}
+
+func (s *Server) ack(strm tnet.Strm, status byte) {
+	a := protocol.Proto{Type: protocol.PACK, Status: status}
+	a.Write(strm)
+}
+
+// handleTCPX serves a PTCPX stream: validate tag, screen destination, enforce
+// the stream cap, dial through the chosen exit, and pipe.
+func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Proto) {
+	ex := s.exitByTag(p.Tag)
+	if ex == nil {
+		statEgressRejected.Add(1)
+		flog.Warnf("stream %d: unknown exit %q", strm.SID(), p.Tag)
+		s.ack(strm, protocol.AckUnknown)
+		return
+	}
+	if s.deniedHost(p.Addr.Host) {
+		statEgressRejected.Add(1)
+		flog.Warnf("stream %d: destination %s denied", strm.SID(), p.Addr.Host)
+		s.ack(strm, protocol.AckDenied)
+		return
+	}
+	if max := int64(s.cfg.Egress.MaxStreams); max > 0 {
+		if streamsOpen.Add(1) > max {
+			streamsOpen.Add(-1)
+			statEgressRejected.Add(1)
+			s.ack(strm, protocol.AckBusy)
+			return
+		}
+		defer streamsOpen.Add(-1)
+	}
+	statStreamsExit.Add(1)
+	var conn net.Conn
+	var err error
+	if ex.Kind == "direct" {
+		conn, err = s.dialDirect(ctx, p.Addr.String())
+	} else {
+		conn, err = dialSocks(ctx, ex.Socks, p.Addr.Host, p.Addr.Port)
+	}
+	if err != nil {
+		statDialFailures.Add(1)
+		code := protocol.AckDialFailed
+		if errors.Is(err, errDenied) {
+			code = protocol.AckDenied
+			statEgressRejected.Add(1)
+		}
+		flog.Errorf("stream %d exit %s: dial %s: %v", strm.SID(), ex.Tag, p.Addr, err)
+		s.ack(strm, code)
+		return
+	}
+	defer conn.Close()
+	a := protocol.Proto{Type: protocol.PACK}
+	if a.Write(strm) != nil {
+		return
+	}
+	flog.Infof("accepted TCP stream %d via exit %s -> %s", strm.SID(), ex.Tag, p.Addr)
+	errChan := make(chan error, 2)
+	go func() { errChan <- buffer.CopyT(conn, strm) }()
+	go func() { errChan <- buffer.CopyT(strm, conn) }()
+	select {
+	case <-errChan:
+	case <-ctx.Done():
+	}
+}
+
+type exitInfo struct {
+	Tag     string `json:"tag"`
+	Label   string `json:"label"`
+	Country string `json:"country"`
+	Kind    string `json:"kind"`
+}
+
+// handleExits answers PEXITS with the authorized exit list. Upstream
+// addresses are never disclosed.
+func (s *Server) handleExits(strm tnet.Strm) {
+	out := struct {
+		Exits []exitInfo `json:"exits"`
+	}{Exits: []exitInfo{}}
+	for _, e := range s.cfg.Exits {
+		out.Exits = append(out.Exits, exitInfo{e.Tag, e.Label, e.Country, e.Kind})
+	}
+	b, _ := json.Marshal(out)
+	r := protocol.Proto{Type: protocol.PEXITL, Body: b}
+	if err := r.Write(strm); err != nil {
+		flog.Errorf("exit list: %v", err)
+	}
+	_ = strconv.Itoa
+}

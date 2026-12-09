@@ -16,6 +16,7 @@ var (
 	statStreamsUDP     atomic.Int64
 	statDialFailures   atomic.Int64
 	statProtoErrors    atomic.Int64
+	statEgressRejected atomic.Int64
 	statOnce           sync.Once
 )
 
@@ -31,6 +32,8 @@ func registerStats() {
 			g("paqet_server_tcp_streams_total", "TCP proxy streams accepted", &statStreamsTCP),
 			g("paqet_server_udp_streams_total", "UDP proxy streams accepted", &statStreamsUDP),
 			g("paqet_server_dial_failures_total", "outbound TCP dials that failed", &statDialFailures),
+			g("paqet_server_egress_rejected_total", "streams refused by exit/egress policy", &statEgressRejected),
+			g("paqet_server_exit_streams_total", "PTCPX streams dialled through an exit", &statStreamsExit),
 			g("paqet_server_protocol_errors_total", "streams with unreadable or unknown protocol headers", &statProtoErrors),
 		)
 	})

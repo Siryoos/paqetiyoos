@@ -17,8 +17,22 @@ func (s *Server) handleTCPProtocol(ctx context.Context, strm tnet.Strm, p *proto
 }
 
 func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string, ack bool) {
-	dialer := &net.Dialer{Timeout: 8 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	var conn net.Conn
+	var err error
+	if s.cfg != nil && (s.cfg.Egress.DenyPrivate || len(s.cfg.Egress.Prefixes) > 0) {
+		// opt-in egress policy also covers legacy PTCP/PTCPA streams
+		if h, _, e := net.SplitHostPort(addr); e == nil && s.deniedHost(h) {
+			statEgressRejected.Add(1)
+			if ack {
+				s.ack(strm, protocol.AckDenied)
+			}
+			return
+		}
+		conn, err = s.dialDirect(ctx, addr)
+	} else {
+		dialer := &net.Dialer{Timeout: 8 * time.Second}
+		conn, err = dialer.DialContext(ctx, "tcp", addr)
+	}
 	if err != nil {
 		statDialFailures.Add(1)
 		flog.Errorf("failed to establish TCP connection to %s for stream %d: %v", addr, strm.SID(), err)

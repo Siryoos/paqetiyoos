@@ -8,6 +8,7 @@ import (
 
 	"paqet/internal/client"
 	"paqet/internal/conf"
+	"paqet/internal/control"
 	"paqet/internal/forward"
 	"paqet/internal/socks"
 )
@@ -22,6 +23,12 @@ func startClient(cfg *conf.Conf) {
 	}
 	if err := client.Start(ctx); err != nil {
 		log.Fatalf("client encountered an error: %v", err)
+	}
+
+	if cfg.Control.Socket != "" {
+		if err := control.Start(ctx, client, cfg.Control); err != nil {
+			log.Fatalf("control socket: %v", err)
+		}
 	}
 
 	for _, ss := range cfg.SOCKS5 {

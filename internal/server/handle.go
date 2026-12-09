@@ -39,6 +39,11 @@ func (s *Server) handleStrm(ctx context.Context, strm tnet.Strm) {
 		s.handlePing(strm)
 	case protocol.PTCPF:
 		s.handleTCPF(strm, &p)
+	case protocol.PTCPX:
+		statStreamsTCP.Add(1)
+		s.handleTCPX(ctx, strm, &p)
+	case protocol.PEXITS:
+		s.handleExits(strm)
 	case protocol.PTCP:
 		statStreamsTCP.Add(1)
 		s.handleTCPProtocol(ctx, strm, &p, false)
