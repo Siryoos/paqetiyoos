@@ -26,6 +26,50 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [ ] Replay guard on the real path (compat with old clients, restart) — `lab/interop2.sh` ready, not run
 - [ ] Release candidate build + checks; 72 h soak (NOT STARTED)
 
+# Part 2: real-pcap measurements (Homelab, 2026-12-08)
+
+Conditions for every number below: Homelab docker container `paqet-lab` (image `paqet-lab:5/6`), pinned to host cores 12-19 (server 12-13, client 14-15, load tool 16-19), kernel netns+veth+`tc netem` (delay split per direction, jitter RTT/20 unless noted, `limit 3000` packets),
+100 Mbit/s bottleneck each way unless noted, one SOCKS5 stream, 32-64 MiB per run, sha256 verified end to end by `lab/labtool`. Binaries: base = master `625b549`, new = this branch. Raw rows: `docs/bench/2026-12-08/*.jsonl`. Host load average was 5-8 from unrelated production workloads on the same machine (cores outside 12-19), so absolute values carry that noise; comparisons are within the same sweep.
+
+## 2.1 Buffer x window matrix after the ENOBUFS fix (rtt 200 ms, 100 Mbit/s, download, 10 reps/config, 0 failures in 180 transfers)
+| streambuf/smuxbuf | windows | loss 0: median Mbps [min-max] | loss 1%: median [min-max] | CPU s/Gbit (cli+srv) |
+|---|---|---|---|---|
+| 2/4 MiB (default) | default | 41.1 [37.6-41.4] | 22.5 [22.0-23.1] | 7.3 |
+| 2/4 | static 4096 | 46.6 [41.6-47.2] | 27.5 [25.8-28.6] | 6.6 |
+| 2/4 | autownd 100 | 46.7 [35.5-47.2] | 27.4 [25.7-29.3] | 6.7 |
+| 4/8 | default | 43.2 [42.9-43.5] | 23.1 [22.6-23.6] | 7.1 |
+| 4/8 | static 4096 | 68.3 [48.8-70.7] | 43.8 [39.0-48.1] | 6.5 |
+| 4/8 | autownd 100 | 65.8 [63.4-71.2] | 40.5 [38.8-43.9] | 7.4 |
+| 8/16 | default | 43.2 [42.9-43.5] | 23.4 [22.7-23.7] | 7.1 |
+| 8/16 | static 4096 | 63.9 [58.8-67.3] | 47.7 [41.5-49.5] | 7.5 |
+| 8/16 | autownd 100 | 66.7 [63.6-69.7] | 45.1 [42.2-46.8] | 7.6 |
+
+Reading: after the TX-queue fix, larger buffers are safe (no collapse) and, **together with** larger windows, lift the former ~47 Mbit ceiling to 64-68 Mbit (+55-65% over the 2 MiB/default row at 0% loss, +75-100% at 1% loss). Windows alone or buffers alone do not help: the limit was the product of both. Static 4096 has higher variance (p10 49 vs 64 at 4/8); autownd was tighter. 4 MiB vs 8 MiB buffers differ by less than the noise, so 4/8 is the candidate; peak RSS for these settings is NOT yet measured (DE1-equivalent run pending). CPU per Gbit is unchanged (6.5-7.6).
+
+## 2.2 20 ms download regression: root cause found (10 reps each, 100 Mbit/s, rtt 20, loss 0)
+base 91.3 [91.2-91.4] Mbps; new defaults 89.7 [89.4-90.3] (-1.7%, consistent, not noise); new with old client windows 91.3. Isolation (`reg20b.jsonl`): client `rcvwnd` 1024 -> 89.8; 768 -> 91.3; 512 -> 91.3; client `sndwnd` has no effect on download. Jitter on/off is irrelevant. Cause: the larger advertised client receive window lets the server keep up to 1024 segments in flight on a path whose BDP is ~190 segments, building queue at the bottleneck. Action: client default `rcvwnd` must not exceed 768; the upload gain comes from `sndwnd` 512 and is unaffected. (Config change pending; adaptive sizing is the proper fix for high RTT.)
+
+## 2.3 Retransmissions and shaper drops (investigation)
+The 758 shaper drops / 5 280 retransmitted segments seen earlier were one run of a 100 Mbit target on a 100 Mbit link (6% retransmits). Controlled runs (4-10 reps, `overshoot*.jsonl`, `resend.jsonl`): retransmit ratio is 4-5% when the window target is at/under capacity (autownd 25/50 on 100 Mbit: 4.1% / 4.4%) and 16-23% when it is not or when the link is 40 Mbit, **including cells with zero shaper drops**, so most retransmits are timer-driven, not queue overflow. Fast-resend threshold (0/2/4/8) and reordering (jitter 0 vs 10 ms) changed neither goodput nor retransmit ratio (32 cells x 4 reps): the mechanism is unpaced sending without congestion control (RTT inflates past the RTO at a bottleneck smaller than window/RTT). Goodput on a 40 Mbit link plateaued at ~30 Mbit regardless of window/target (retransmit waste ~15%).
+Mitigation implemented, opt-in: `network.pace_mbps` (sender pacer, `internal/socket/pacer.go`, unit-tested for rate and bounded idle credit). Its effect on the real path is measured in `lab/exp-pace.sh` (results below when run).
+
+## 2.4 Interoperability, real path, sha256-verified (rtt 50, loss 0.5, 4 flows x 32 MiB each way)
+| client -> server | up Mbps | down Mbps | failures |
+|---|---|---|---|
+| base -> base | 16.6 | 47.8 | 0 |
+| base -> new | 16.5 | 47.4 | 0 |
+| new -> base | 48.1 | 61.7 | 0 |
+| new -> new | 47.7 | 63.3 | 0 |
+| new (connect_ack) -> new | 47.3 | 62.2 | 0 |
+| base -> new (server config has connect_ack) | 16.3 | 48.1 | 0 |
+| **new (connect_ack) -> base** | - | - | **4/4 fail** (expected: old servers reject PTCPA; opt-in, documented) |
+New client gains work against an unmodified old server. Replay-guard/aes-gcm/autownd combinations: `lab/interop2.sh` written, not yet run.
+
+## 2.5 Security evidence: see `docs/SECURITY.md` (unit tests; replay finding + opt-in guard).
+
+## 2.6 WireGuard over the UDP forward (the production use) — see `docs/bench/2026-12-08/wg-campaign.jsonl` and the vpn-infrastructure benchmark note.
+Finding: production already carries WireGuard through paqet's UDP forward (`forward: protocol: udp`), not SOCKS5. Datagram boundaries survive because smux v1.5.53 `Read` returns data from one received frame at a time and the forwarder writes one datagram per `Write`; this holds only while the read buffer (4 KiB) exceeds the datagram. Delivery is reliable and ordered (head-of-line blocking under loss), unlike native UDP.
+
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)
