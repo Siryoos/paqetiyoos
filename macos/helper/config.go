@@ -10,14 +10,26 @@ import (
 )
 
 // Fixed locations. The helper runs as root; everything it stores is 0600/0700.
-const (
+var (
 	supportDir = "/Library/Application Support/Paqetiyoos"
 	logDir     = "/Library/Logs/Paqetiyoos"
 	runDir     = "/var/run/paqetiyoos"
+)
+
+const (
 	tunName    = "utun233"
 	socksAddr  = "127.0.0.1:1080"
 	anchorName = "com.apple/paqetiyoos"
 )
+
+// PAQETIYOOS_TEST_ROOT redirects every path into a scratch directory so the
+// API/GUI wiring can be exercised without root. Never set in production.
+func init() {
+	if r := os.Getenv("PAQETIYOOS_TEST_ROOT"); r != "" {
+		supportDir, logDir, runDir = r+"/support", r+"/logs", r+"/run"
+		binDir, engineSock, stateFile = r+"/bin", r+"/run/engine.sock", r+"/state.json"
+	}
+}
 
 // Profile is the transport endpoint. The key never leaves root-owned storage
 // and is never returned by the API.

@@ -196,6 +196,12 @@ func (s *Supervisor) snapshot() map[string]any {
 	}
 	s.mu.Unlock()
 	st := loadSettings()
+	if st.DomesticDNS == nil {
+		st.DomesticDNS = []string{}
+	}
+	if st.AlwaysDirect == nil {
+		st.AlwaysDirect = []string{}
+	}
 	m["settings"] = st
 	if p, err := loadProfile(); err == nil {
 		p.Key = ""
