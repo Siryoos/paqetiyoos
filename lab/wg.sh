@@ -49,8 +49,23 @@ print(json.dumps({"label":label,"kind":"ping","sent":int(m.group(1)),"recv":int(
 PY
 # 2) UDP datagram semantics through the tunnel (inner UDP, sizes 64-1200, boundaries/order/dup/loss)
 log udp-inner "$($T udpgen -target 10.200.0.1:7001 -n 20000 -usize 0 -pps 1500 2>&1 | tail -1)"
+ticks() { local t=0 p f; for p in $(pgrep -f "run -c /run/lab/$1.yaml"); do read -r -a f < /proc/$p/stat; t=$(( t + f[13] + f[14] )); done; echo $t; }
+cpu_run() { # kind args... : runs a transfer and records paqet CPU s/Gbit (client+server processes) next to the goodput
+  local kind=$1; shift; local c0 s0 out c1 s1; c0=$(ticks cli); s0=$(ticks srv)
+  out=$($T fetch "$@" 2>&1 | tail -1); c1=$(ticks cli); s1=$(ticks srv)
+  python3 - "$kind" "$out" $((c1-c0)) $((s1-s0)) <<'PY' >> $OUT/wg.jsonl.tmp
+import sys,json
+k,o,c,s=sys.argv[1:]
+try: r=json.loads(o)
+except Exception: r={"raw":o[-120:]}
+g=r.get("bytes",0)*8/1e9
+r.update(kind=k+"-cpu",cli_cpu_s_per_gbit=(int(c)/100)/g if g else None,srv_cpu_s_per_gbit=(int(s)/100)/g if g else None)
+print(json.dumps(r))
+PY
+}
 # 3) TCP inside the tunnel, both directions, sha256 verified; 1 and 4 flows
 for dir in down up; do
+  [ $mode = run ] && cpu_run tcp-$dir-cpu -socks direct -target 10.200.0.1:7000 -dir $dir -size 33554432 -conns 2 -repeat 1
   log tcp-$dir-x1 "$($T fetch -socks direct -target 10.200.0.1:7000 -dir $dir -size 33554432 -conns 1 -repeat 1 2>&1 | tail -1)"
   log tcp-$dir-x4 "$($T fetch -socks direct -target 10.200.0.1:7000 -dir $dir -size 16777216 -conns 4 -repeat 1 2>&1 | tail -1)"
 done
@@ -59,5 +74,7 @@ log rr-idle "$($T rr -socks direct -target 10.200.0.1:7000 -dur 20s -interval 20
 ( $T fetch -socks direct -target 10.200.0.1:7000 -dir down -size 33554432 -conns 2 -repeat 0 -dur 25s >/dev/null 2>&1 & )
 sleep 2; log rr-loaded "$($T rr -socks direct -target 10.200.0.1:7000 -dur 20s -interval 200ms 2>&1 | tail -1)"
 sleep 5
+if [ $mode = run ]; then rss=$(for r in cli srv; do awk '/VmHWM/{print $2}' /proc/$(pgrep -f "run -c /run/lab/$r.yaml" | head -1)/status 2>/dev/null; done | tr '\n' ' '); echo "{\"label\":\"$label\",\"kind\":\"rss-peak-kb\",\"cli_srv\":\"$rss\"}" >> $OUT/wg.jsonl; fi
+[ -f $OUT/wg.jsonl.tmp ] && sed "s/^{/{\"label\":\"$label\",/" $OUT/wg.jsonl.tmp >> $OUT/wg.jsonl && rm -f $OUT/wg.jsonl.tmp
 ip netns exec cli wg show wgc transfer | awk '{print "{\"label\":\"'$label'\",\"kind\":\"wg-transfer\",\"rx\":"$2",\"tx\":"$3"}"}' >> $OUT/wg.jsonl
 /opt/lab.sh down

@@ -2,7 +2,7 @@
 # plus the labtool load generator, and carries the netns/tc tooling.
 FROM golang:1.27-bookworm
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-    libpcap-dev tcpdump bc iproute2 iptables ethtool procps util-linux python3 ca-certificates linux-perf strace wireguard-tools 2>&1 | tail -1 || true
+    libpcap-dev tcpdump bc iproute2 iptables ethtool procps util-linux python3 ca-certificates linux-perf strace wireguard-tools iputils-ping 2>&1 | tail -1 || true
 COPY base /src/base
 COPY prod /src/prod
 COPY new  /src/new
