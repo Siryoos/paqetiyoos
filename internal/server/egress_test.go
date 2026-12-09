@@ -98,29 +98,43 @@ func fakeSocks(t *testing.T) (addr string, got chan string) {
 }
 
 func TestTCPXViaSocksExit(t *testing.T) {
-	up, got := fakeSocks(t)
-	s := newSrv([]conf.Exit{{Tag: "gb2", Kind: "socks5", Socks: up}}, true)
-	cl, sv := net.Pipe()
-	go s.handleTCPX(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: "example.com", Port: 443}})
-	var a protocol.Proto
-	if err := a.Read(cl); err != nil || a.Status != protocol.AckOK {
-		t.Fatalf("ack %v %+v", err, a)
+	for _, tc := range []struct {
+		name, host, want string
+		deny             bool
+	}{
+		// With the policy on, the exit receives a validated literal IP so it
+		// cannot re-resolve a rebinding name into a private address.
+		{"policy-on-literal-ip", "93.184.216.34", "93.184.216.34", true},
+		// Without the policy the v1.1 behaviour is unchanged: names are
+		// resolved at the exit.
+		{"policy-off-hostname", "example.com", "example.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			up, got := fakeSocks(t)
+			s := newSrv([]conf.Exit{{Tag: "gb2", Kind: "socks5", Socks: up}}, tc.deny)
+			cl, sv := net.Pipe()
+			go s.handleTCPX(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: tc.host, Port: 443}})
+			var a protocol.Proto
+			if err := a.Read(cl); err != nil || a.Status != protocol.AckOK {
+				t.Fatalf("ack %v %+v", err, a)
+			}
+			select {
+			case h := <-got:
+				if h != tc.want {
+					t.Fatalf("upstream saw %q, want %q", h, tc.want)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("upstream not contacted")
+			}
+			cl.Write([]byte("ping"))
+			buf := make([]byte, 4)
+			cl.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := io.ReadFull(cl, buf); err != nil || string(buf) != "ping" {
+				t.Fatalf("echo %v %q", err, buf)
+			}
+			cl.Close()
+		})
 	}
-	select {
-	case h := <-got:
-		if h != "example.com" { // hostname must reach the exit unresolved
-			t.Fatalf("upstream saw %q", h)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("upstream not contacted")
-	}
-	cl.Write([]byte("ping"))
-	buf := make([]byte, 4)
-	cl.SetReadDeadline(time.Now().Add(2 * time.Second))
-	if _, err := io.ReadFull(cl, buf); err != nil || string(buf) != "ping" {
-		t.Fatalf("echo %v %q", err, buf)
-	}
-	cl.Close()
 }
 
 func status(t *testing.T, s *Server, p protocol.Proto) byte {

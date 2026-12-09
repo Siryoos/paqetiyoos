@@ -73,6 +73,10 @@ func (s *Server) exitByTag(tag string) *conf.Exit {
 // dialDirect dials from this host; the resolved address is re-checked in the
 // dialer's Control hook so DNS answers cannot smuggle in a private address.
 func (s *Server) dialDirect(ctx context.Context, addr string) (net.Conn, error) {
+	return s.dialDirectNet(ctx, "tcp", addr)
+}
+
+func (s *Server) dialDirectNet(ctx context.Context, network, addr string) (net.Conn, error) {
 	d := &net.Dialer{Timeout: 8 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		h, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -84,7 +88,7 @@ func (s *Server) dialDirect(ctx context.Context, addr string) (net.Conn, error) 
 		}
 		return nil
 	}}
-	return d.DialContext(ctx, "tcp", addr)
+	return d.DialContext(ctx, network, addr)
 }
 
 // dialSocks performs an unauthenticated SOCKS5 CONNECT to a loopback upstream.
@@ -170,9 +174,23 @@ func (s *Server) dialVia(ctx context.Context, ex *conf.Exit, a *tnet.Addr) (net.
 	case "direct":
 		return s.dialDirect(ctx, a.String())
 	case "socks5":
-		return dialSocks(ctx, ex.Socks, a.Host, a.Port)
+		host := a.Host
+		if s.cfg.Egress.DenyPrivate || len(s.cfg.Egress.Prefixes) > 0 {
+			// The upstream resolves names itself, so a rebinding name could
+			// reach a private address on this host. Resolve here, validate
+			// every answer, and hand the exit a literal public IP.
+			var err error
+			host, err = s.resolveForExit(ctx, a.Host)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return dialSocks(ctx, ex.Socks, host, a.Port)
 	}
 	n := len(ex.Members)
+	if n == 0 {
+		return nil, errors.New("auto exit has no members")
+	}
 	start := int(autoHint(ex.Tag).Load()) % n
 	var last error
 	for i := 0; i < n; i++ {
@@ -194,6 +212,32 @@ func (s *Server) dialVia(ctx context.Context, ex *conf.Exit, a *tnet.Addr) (net.
 		last = errors.New("no usable member")
 	}
 	return nil, last
+}
+
+// resolveForExit validates a destination before handing it to an upstream that
+// resolves names out of our sight. Every answer must pass the egress policy;
+// the first address is returned as a literal so the exit cannot re-resolve it.
+func (s *Server) resolveForExit(ctx context.Context, host string) (string, error) {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		ip = ip.Unmap()
+		if s.denied(ip) {
+			return "", errDenied
+		}
+		return ip.String(), nil
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return "", err
+	}
+	if len(ips) == 0 {
+		return "", errDenied
+	}
+	for _, ip := range ips {
+		if s.denied(ip.Unmap()) {
+			return "", errDenied
+		}
+	}
+	return ips[0].Unmap().String(), nil
 }
 
 var autoHints sync.Map
@@ -248,12 +292,31 @@ func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Pro
 	}
 	flog.Infof("accepted TCP stream %d via exit %s -> %s", strm.SID(), ex.Tag, p.Addr)
 	errChan := make(chan error, 2)
-	go func() { errChan <- buffer.CopyT(conn, strm) }()
-	go func() { errChan <- buffer.CopyT(strm, conn) }()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); err := buffer.CopyT(conn, strm); buffer.CloseWrite(conn); errChan <- err }() // client -> target
+	go func() { defer wg.Done(); err := buffer.CopyT(strm, conn); buffer.CloseWrite(strm); errChan <- err }() // target -> client
 	select {
-	case <-errChan:
+	case err := <-errChan:
+		if err != nil {
+			flog.Errorf("TCP stream %d failed for %s: %v", strm.SID(), p.Addr, err)
+		}
 	case <-ctx.Done():
 	}
+	grace := time.NewTimer(30 * time.Second)
+	select {
+	case err := <-errChan:
+		if err != nil {
+			flog.Errorf("TCP stream %d failed for %s: %v", strm.SID(), p.Addr, err)
+		}
+	case <-ctx.Done():
+	case <-grace.C:
+		flog.Debugf("TCP stream %d half-close grace elapsed; tearing down", strm.SID())
+	}
+	grace.Stop()
+	conn.Close()
+	strm.Close()
+	wg.Wait()
 }
 
 type exitInfo struct {
