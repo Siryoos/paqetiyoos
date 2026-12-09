@@ -21,7 +21,7 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [x] DE1-equivalent run (2 vCPU / 2 GB cgroup + competitor): throughput, CPU/Gbit, peak RSS, GC, goroutines, drops — section 2.7 (prod binary fails 4-stream load with ENOBUFS; new binary 0 failures, 44 MB RSS max)
 - [~] CPU + syscall profiling done, PGO measured and rejected (section 2.9); alloc/mutex profiles and AF_PACKET/sendmmsg NOT done
 - [~] Wire-level pacing measured on the WG path and rejected (2.6); FEC NOT evaluated
-- [ ] Reliability scenarios (concurrent, burst, idle, slow link, interruptions, route change, link flap, server restart, leak) — scripts ready (`lab/scenarios.sh`), not run
+- [~] Reliability scenarios run once each (section 2.10): all pass except one unexplained failure (400 ms / 5% loss / 1 Mbit download, 3 of 4 transfers); not repeated; leak check only ~4 min
 - [ ] TCP-flags resend test (`lab/tcpf.sh`) — not run
 - [ ] Replay guard on the real path (compat with old clients, restart) — `lab/interop2.sh` ready, not run
 - [ ] Release candidate build + checks; 72 h soak (NOT STARTED)
@@ -147,6 +147,34 @@ Raw: `docs/bench/2026-12-08/profiles/` (pprof protos + top lists), `strace-serve
 GCM is the cheapest real cipher (about 24% less server CPU than the default) and adds authentication, so it fixes the tamper gap in `docs/SECURITY.md` at no throughput cost. It is not wire compatible: both ends must switch together, so it stays opt-in and needs a coordinated cutover. With only 3 reps the exact percentages are rough; the direction is consistent across all three.
 
 **PGO (6 interleaved reps, profile merged from the runs above, same source and flags otherwise):** goodput 420-430 vs 420-430 Mbps; CPU s/Gbit cli 1.41 vs 1.41, srv 1.91 vs 1.86 (-2.6%, inside run-to-run noise). **Rejected**: no measurable benefit, extra build step and a profile file to maintain.
+
+## 2.10 Reliability scenarios (`lab/scenarios.sh`, new binary with current defaults, real pcap path, sha256-verified; raw: `scenarios.raw.txt`, `scenarios-interrupt.jsonl`, `scen/*.timeline`)
+Single runs per scenario (not repeated): treat as pass/fail evidence, not statistics.
+
+| Scenario | Result |
+|---|---|
+| Concurrent users, 8 / 32 / 128 streams, 50 ms, 0.2% loss, 40 s | 165 / 168 / 256 transfers, 0 failures, ~66 Mbps aggregate, setup p99 4-9 ms; server RSS 43-51 MB, 20 goroutines, 11 fds |
+| Burst: 128 streams x 1 MiB after 8 s idle, x5 | 640/640 ok, ~66 Mbps |
+| Idle 5 min, probe every minute | probes succeed, p99 73-101 ms; session stays up |
+| Slow / lossy links (300 ms 2% 2 Mbit; 150 ms 1% 5 Mbit) | 0 failures |
+| **Slow: 400 ms, 5% loss, 1 Mbit, download** | **3 of 4 transfers failed**, upload on the same link 4/4 ok. Not diagnosed (likely the load tool's per-operation timeout on a 16 s+ transfer, unconfirmed). Open |
+| Route change (RTT 50 -> 250 ms + 2% loss -> 20 ms) | 197/197 ok |
+| Link flap (client interface down 4 s) | 348 ok, 3 failed (streams in flight); one session recovery |
+| Server restart mid-load | 377 ok, 4 failed (streams in flight); client re-established (recoveries = 1) |
+| Integrity: 4 x 64 MiB x 2 each way, 80 ms, 1% loss, 8 ms jitter | 16/16 sha256 ok (down 46.7 Mbps, up 27.5) |
+| Leak: 3 x 60 s of 32-stream churn, 20 s idle between | server RSS 45.3 / 46.2 / 46.2 MB, client 39.3 / 39.4 / 39.5 MB; goroutines 20/21 and fds 11/12 constant. No leak signal over ~4 minutes (a 72 h soak is the real test) |
+
+**Outages (network blackholed with netem loss 100%, 5 / 20 / 60 s, under 4-stream load + 250 ms probe):**
+
+| Outage | Probes completed after link returns | Streams failed | Session recoveries |
+|---|---|---|---|
+| 5 s | 0.4 s | 0 / 433 | 0 |
+| 20 s | 0.5 s | 8 / 440 | +2 |
+| 60 s | 0.4 s | 24 / 445 | +4 |
+
+Within 5 s the session survives untouched; beyond that streams in flight are killed and the session is rebuilt, after which new traffic flows within about half a second. Failed streams are the ones that were active when the session was torn down (user-visible as a reset connection).
+
+**Method correction:** my first outage run injected the blackhole with an iptables OUTPUT DROP. pcap injection bypasses netfilter, so nothing was blocked and that run reported "0 failures" meaninglessly. Those rows (visible in `scenarios.raw.txt`) are void; the table above is from the corrected netem-based run. The first run also stopped probing before the 60 s outage ended; the corrected run probes for outage + 50 s.
 
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 

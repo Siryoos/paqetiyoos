@@ -22,15 +22,15 @@ s_idle() { up 50 0; for i in 1 2 3 4 5; do sleep 60; r=$(TIMELINE= $T rr -dur 3s
 s_slow() { for prof in "300 2 2" "150 1 5" "400 5 1"; do set -- $prof; up $1 $2 5 $3; r=$($T fetch -dir down -size 2097152 -conns 2 -repeat 2); rec slow "rtt=$1 loss=$2 rate=$3Mbit down" "$r"; r=$($T fetch -dir up -size 1048576 -conns 2 -repeat 2); rec slow "rtt=$1 loss=$2 rate=$3Mbit up" "$r"; $L down; done; }
 outage() { # name seconds : blackhole client->server frames for N seconds in the middle of a 60 s probe + transfer load
   local name=$1 secs=$2; up 50 0.2
-  $T fetch -dir down -size 1048576 -conns 4 -repeat 0 -dur 75s > $OUT/$name.fetch.json &
-  (sleep 20; ip netns exec cli iptables -I OUTPUT -p tcp --dport 9999 -j DROP; sleep $secs; ip netns exec cli iptables -D OUTPUT -p tcp --dport 9999 -j DROP; echo end > $OUT/$name.end) &
-  TIMELINE=1 $T rr -dur 70s -interval 250ms 2> $OUT/$name.timeline > $OUT/$name.rr.json
+  $T fetch -dir down -size 1048576 -conns 4 -repeat 0 -dur $((secs+55))s > $OUT/$name.fetch.json &
+  (sleep 20; $L netem 50 100; sleep $secs; $L netem 50 0.2; echo end > $OUT/$name.end) &   # pcap injection bypasses netfilter, so blackhole with netem loss 100%
+  TIMELINE=1 $T rr -dur $((secs+50))s -interval 250ms 2> $OUT/$name.timeline > $OUT/$name.rr.json
   wait
   python3 - $name $secs "$OUT" <<'PY' >> $OUT/scenarios.jsonl
 import sys,json
 name,secs,out=sys.argv[1],float(sys.argv[2]),sys.argv[3]
 rows=[l.split() for l in open(f"{out}/{name}.timeline") if l.startswith("T ")]
-t=[(float(r[1]),r[2]=="True") for r in rows]
+t=[(float(r[1]),r[2]=="true") for r in rows]
 a,b=20.0,20.0+secs
 after=[x for x,ok in t if x>=b and ok]; rec=(after[0]-b) if after else None
 fail_in=sum(1 for x,ok in t if a<=x<=b and not ok)
@@ -48,7 +48,7 @@ s_srvrestart() { up 50 0.2; $T fetch -dir down -size 1048576 -conns 4 -repeat 0 
   python3 - $OUT <<'PY' >> $OUT/scenarios.jsonl
 import sys,json
 out=sys.argv[1]
-t=[(float(r[1]),r[2]=="True") for r in (l.split() for l in open(f"{out}/srvrestart.timeline") if l.startswith("T "))]
+t=[(float(r[1]),r[2]=="true") for r in (l.split() for l in open(f"{out}/srvrestart.timeline") if l.startswith("T "))]
 first=[x for x,ok in t if x>=22 and ok]; f=json.loads(open(f"{out}/srvrestart.fetch.json").read().strip().splitlines()[-1])
 print(json.dumps({"scenario":"server-restart","killed_at_s":20,"first_success_after_restart_s":(first[0]-22) if first else None,"fetch_ok":f["ok"],"fetch_fail":f["fail"]}))
 PY
