@@ -1,6 +1,6 @@
 # Transport upgrade report (living document)
 
-Branch `dev/transport-upgrade`. Master untouched, nothing pushed or deployed. Last updated at commit `5d1868f` + working tree (see git log).
+Branch `dev/transport-upgrade`. Master untouched, nothing pushed or deployed. Last updated at commit `d54cd43` (see git log).
 
 ## Completion checklist (evidence-backed; unchecked = not done)
 Legend: [x] done and verified, [~] partly, [ ] not done.
@@ -16,11 +16,11 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [x] Alert rules pass `promtool check rules` (9 rules, Prometheus v2.55.1 on Homelab)
 - [~] Grafana dashboard JSON valid and metric names cross-checked against a live scrape — pending live scrape (`lab/check-metrics.py`)
 - [~] CI gates written (`.github/workflows/ci.yml`: gofmt, vet, race, fuzz, govulncheck, perf gate, artifact validation, build+sha256); perf gate ran locally (up 2.55×, down 1.30× vs old defaults); the workflow has not run on GitHub
-- [ ] Window-overshoot / retransmit / shaper-drop investigation (running: `lab/exp-overshoot.sh`)
-- [ ] Final default selection across the full grid (`lab/exp-final.sh`)
-- [ ] DE1-equivalent run (2 vCPU / 2 GB cgroup + competitor): throughput, CPU/Gbit, peak RSS, GC, goroutines, drops
-- [ ] CPU / alloc / mutex / syscall profiling of the real path; AF_PACKET and PGO benchmarks
-- [ ] FEC evaluation; wire-level pacing experiment
+- [x] Window-overshoot / retransmit / shaper-drop investigation — `overshoot2.jsonl`, `resend.jsonl` (section 2.3)
+- [x] Final default selection — client sndwnd 512→1024, rcvwnd 1024 kept (section 2.8; `final2.jsonl`, `final3.jsonl`)
+- [x] DE1-equivalent run (2 vCPU / 2 GB cgroup + competitor): throughput, CPU/Gbit, peak RSS, GC, goroutines, drops — section 2.7 (prod binary fails 4-stream load with ENOBUFS; new binary 0 failures, 44 MB RSS max)
+- [~] CPU + syscall profiling done, PGO measured and rejected (section 2.9); alloc/mutex profiles and AF_PACKET/sendmmsg NOT done
+- [~] Wire-level pacing measured on the WG path and rejected (2.6); FEC NOT evaluated
 - [ ] Reliability scenarios (concurrent, burst, idle, slow link, interruptions, route change, link flap, server restart, leak) — scripts ready (`lab/scenarios.sh`), not run
 - [ ] TCP-flags resend test (`lab/tcpf.sh`) — not run
 - [ ] Replay guard on the real path (compat with old clients, restart) — `lab/interop2.sh` ready, not run
