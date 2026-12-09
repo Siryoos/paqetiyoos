@@ -157,7 +157,7 @@ Single runs per scenario (not repeated): treat as pass/fail evidence, not statis
 | Burst: 128 streams x 1 MiB after 8 s idle, x5 | 640/640 ok, ~66 Mbps |
 | Idle 5 min, probe every minute | probes succeed, p99 73-101 ms; session stays up |
 | Slow / lossy links (300 ms 2% 2 Mbit; 150 ms 1% 5 Mbit) | 0 failures |
-| **Slow: 400 ms, 5% loss, 1 Mbit, download** | **3 of 4 transfers failed**, upload on the same link 4/4 ok. Not diagnosed (likely the load tool's per-operation timeout on a 16 s+ transfer, unconfirmed). Open |
+| **Slow: 400 ms, 5% loss, 1 Mbit, download** | **3 of 4 transfers failed**, upload on the same link 4/4 ok. Most likely the load tool's per-operation timeout rather than a stall: 2 conns x 2 MiB at the observed 0.44 Mbps needs about 76 s against the 53 s allowed (`opTimeout`), but this was not re-run with a longer timeout, so it is unconfirmed |
 | Route change (RTT 50 -> 250 ms + 2% loss -> 20 ms) | 197/197 ok |
 | Link flap (client interface down 4 s) | 348 ok, 3 failed (streams in flight); one session recovery |
 | Server restart mid-load | 377 ok, 4 failed (streams in flight); client re-established (recoveries = 1) |
