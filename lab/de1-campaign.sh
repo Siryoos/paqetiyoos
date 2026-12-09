@@ -17,9 +17,9 @@ run_variant() { # name bin envstring rtt
   docker exec de1-srv cat /tmp/strace.out > $OUT/strace-$name-rtt$rtt.txt 2>/dev/null || true
 }
 for rtt in 20 93; do
-  run_variant prod-bin-prod-cfg /opt/bin/paqet-prod "$PROD" $rtt
-  run_variant new-bin-prod-cfg  /opt/bin/paqet-new  "$PROD" $rtt
-  run_variant new-bin-new-defaults /opt/bin/paqet-new "X=1" $rtt
+  [ -z "${SKIP_PROD:-}" ] && run_variant prod-bin-prod-cfg /opt/bin/paqet-prod "$PROD" $rtt
+  [ -n "${ONLY_PROD:-}" ] || run_variant new-bin-prod-cfg  /opt/bin/paqet-new  "$PROD" $rtt
+  [ -n "${ONLY_PROD:-}" ] || run_variant new-bin-new-defaults /opt/bin/paqet-new "X=1" $rtt
 done
 $D/de1.sh down
 echo done > $OUT/DONE
