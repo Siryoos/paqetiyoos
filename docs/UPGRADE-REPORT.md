@@ -22,8 +22,8 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [~] CPU + syscall profiling done, PGO measured and rejected (section 2.9); alloc/mutex profiles and AF_PACKET/sendmmsg NOT done
 - [~] Wire-level pacing measured on the WG path and rejected (2.6); FEC NOT evaluated
 - [~] Reliability scenarios run once each (section 2.10): all pass except one unexplained failure (400 ms / 5% loss / 1 Mbit download, 3 of 4 transfers); not repeated; leak check only ~4 min
-- [ ] TCP-flags resend test (`lab/tcpf.sh`) — not run
-- [ ] Replay guard on the real path (compat with old clients, restart) — `lab/interop2.sh` ready, not run
+- [x] TCP-flags resend verified after server restart (section 2.11; 13 default-flag packets leak at recovery, then restored)
+- [x] Replay guard / connect_ack / autownd on the real path incl. master client vs guarded server — 8/8 ok (section 2.11)
 - [ ] Release candidate build + checks; 72 h soak (NOT STARTED)
 
 # Part 2: real-pcap measurements (Homelab, 2026-12-08)
@@ -175,6 +175,20 @@ Single runs per scenario (not repeated): treat as pass/fail evidence, not statis
 Within 5 s the session survives untouched; beyond that streams in flight are killed and the session is rebuilt, after which new traffic flows within about half a second. Failed streams are the ones that were active when the session was torn down (user-visible as a reset connection).
 
 **Method correction:** my first outage run injected the blackhole with an iptables OUTPUT DROP. pcap injection bypasses netfilter, so nothing was blocked and that run reported "0 failures" meaninglessly. Those rows (visible in `scenarios.raw.txt`) are void; the table above is from the corrected netem-based run. The first run also stopped probing before the 60 s outage ended; the corrected run probes for outage + 50 s.
+
+## 2.11 Replay guard / connect_ack / autownd interop and TCP-flags resend (`interop2.jsonl`, `tcpf.txt`)
+**Interop with `replay_guard` on the server (rtt 50, 0.5% loss, 4 x 32 MiB each way, sha256):** 8/8 combinations, 0 failures.
+
+| Client -> server | Up Mbps | Down Mbps |
+|---|---|---|
+| master client -> new server + guard | 16.9 | 47.8 |
+| new client -> new server + guard | 47.3 | 62.5 |
+| new client + connect_ack -> new server + guard | 47.1 | 61.2 |
+| new client + autownd -> new server + autownd + guard | 56.4 | 63.7 |
+
+An unmodified master client works against a guarded new server, so the guard is backward compatible with old clients (it only tracks conv ids). Single run per row.
+
+**TCP-flags resend after server restart** (client requests flags `SA`; server restarted at t=12 s under load): steady state is 100% `S.` (requested flags). After the restart the first bucket after recovery contained 13 packets with the default flags (`P.`) against 538 with the requested flags, then 100% requested flags again. So the per-client flag map is re-learned after a restart: a small leak of default-flag packets (13) at recovery, no persistent loss of the setting. In that run 2 of 402 transfers failed (in-flight streams at the restart) and traffic was down for about 10 s while the session re-established.
 
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
