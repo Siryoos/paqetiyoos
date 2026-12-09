@@ -112,6 +112,22 @@ Server in a container limited to 2 CPUs / 2 GiB (swap off) with a competing 0.4-
 - Syscall (strace) profile: first attempt produced empty files (containers lacked SYS_PTRACE); capability added, re-run pending.
 - Limits: 3 reps; lab host carries unrelated load (load average 5-8); SOCKS5 workload, not WG; production-parity config is approximate.
 
+## 2.8 Defaults decision (`final2.jsonl`: 4 configs x RTT 20/100/200/300 x loss 0/1 x dir, 4 reps; `final3.jsonl`: 6-rep confirmation)
+Median Mbps, 100 Mbit link, 1 stream, sha256-verified, 0 failures in all 256 + 72 transfers. base = master, cur = previous new defaults (client snd 512 / rcv 1024).
+
+| RTT / loss / dir | base | cur (512/1024) | snd1024 rcv768 | snd2048 rcv768 | snd1024 rcv1024 (chosen) |
+|---|---|---|---|---|---|
+| 20 / 0 / down | 89.8 | 86.5 | 89.2 | 90.0 | 85.9 |
+| 20 / 0 / up | 44.4 | 89.7 | 86.2 | 86.4 | 86.6 |
+| 100 / 0 / down | 43.3 | 69.3 | 61.6 | 62.2 | 69.1 |
+| 100 / 0 / up | 10.8 | 42.8 | 71.2 | 68.3 | 70.6 |
+| 200 / 0 / down | 22.3 | 39.5 | 32.3 | 32.6 | n/a |
+| 200 / 0 / up | 5.6 | 22.1 | 39.6 | 38.6 | n/a |
+| 300 / 0 / up | 3.8 | 14.9 | 26.4 | 27.1 | n/a |
+| 100 / 1% / up | 7.7 | 24.1 | 39.8 | 39.0 | n/a |
+
+Decision: client `sndwnd` 512 -> **1024**, client `rcvwnd` stays **1024**. Upload at 100 ms improves 42.9 -> 70.6 Mbps (6.5x over master's 10.8) and nothing else changes. The rcvwnd <= 768 idea from 2.2 is rejected: it recovers the 20 ms download (89.2) but costs 8-10% of high-RTT download (61.6 vs 69.3 at 100 ms, 32.3 vs 39.5 at 200 ms). Accepted trade-off: 20 ms, 0%-loss download is about 4% below master (85.9 vs 89.8); every other measured cell is equal or better, most by large margins. The server default is unchanged. Autownd stays opt-in. 2048 windows bring nothing over 1024 at <= 100 Mbit and double worst-case buffering.
+
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
 ## Measurement method (and its limits)

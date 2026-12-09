@@ -63,7 +63,9 @@ func (k *KCP) setDefaults(role string) {
 		if role == "server" {
 			k.Sndwnd = 1024
 		} else {
-			k.Sndwnd = 512
+			// 512 capped upload at ~62 Mbit/s at 93 ms RTT (window x MTU / RTT);
+			// 1024 measured 70.6 vs 42.9 Mbit/s at 100 ms (docs/bench/2026-12-08/final3.jsonl).
+			k.Sndwnd = 1024
 		}
 	}
 
