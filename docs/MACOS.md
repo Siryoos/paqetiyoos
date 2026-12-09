@@ -97,7 +97,7 @@ Verified (automated, reproducible):
 - Engine exit selection end to end over the real pcap transport in the lab (22/22 checks, `docs/bench/2026-12-09/exits-e2e-*.json`).
 - First real MacBook → DE1 canary connection (2026-12-09): utun233 installed, pf anchor loaded, engine and sing-box up, exit probe answered. The installed helper daemon is supervised by launchd; the app icon is generated from `macos/assets/AppIcon-source.png`.
 
-**Not yet verified (needs the administrator prompt on the Mac and the approved DE1 listener):** kill-switch behaviour under a real leak attempt, DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac. A connect is currently refused while another VPN (observed `utun6`) carries the default route; Paqetiyoos deliberately never disconnects other VPNs.
+**Not yet verified (needs the administrator prompt on the Mac and the approved DE1 listener):** kill-switch behaviour under a real leak attempt, DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac. A connect is currently refused while another VPN (observed `utun4`) carries the default route; Paqetiyoos deliberately never disconnects other VPNs.
 The app's **Diagnostics > self-test** checks tunnel up, pf anchor, scoped kill switch, exit IP, IPv6 blocked, DNS hijack, and UDP blocked, so these can be proven on first run.
 
 ## Privileged helper trust boundary
