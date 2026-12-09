@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -161,6 +162,47 @@ func (s *Server) ack(strm tnet.Strm, status byte) {
 	a.Write(strm)
 }
 
+// dialVia dials through one exit; an "auto" exit walks its members starting at
+// the last one that worked (health-aware failover, no shared global state
+// beyond that hint) and returns the first success.
+func (s *Server) dialVia(ctx context.Context, ex *conf.Exit, a *tnet.Addr) (net.Conn, error) {
+	switch ex.Kind {
+	case "direct":
+		return s.dialDirect(ctx, a.String())
+	case "socks5":
+		return dialSocks(ctx, ex.Socks, a.Host, a.Port)
+	}
+	n := len(ex.Members)
+	start := int(autoHint(ex.Tag).Load()) % n
+	var last error
+	for i := 0; i < n; i++ {
+		m := s.exitByTag(ex.Members[(start+i)%n])
+		if m == nil {
+			continue
+		}
+		c, err := s.dialVia(ctx, m, a)
+		if err == nil {
+			autoHint(ex.Tag).Store(int32((start + i) % n))
+			return c, nil
+		}
+		if errors.Is(err, errDenied) {
+			return nil, err
+		}
+		last = err
+	}
+	if last == nil {
+		last = errors.New("no usable member")
+	}
+	return nil, last
+}
+
+var autoHints sync.Map
+
+func autoHint(tag string) *atomic.Int32 {
+	v, _ := autoHints.LoadOrStore(tag, new(atomic.Int32))
+	return v.(*atomic.Int32)
+}
+
 // handleTCPX serves a PTCPX stream: validate tag, screen destination, enforce
 // the stream cap, dial through the chosen exit, and pipe.
 func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Proto) {
@@ -187,13 +229,7 @@ func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Pro
 		defer streamsOpen.Add(-1)
 	}
 	statStreamsExit.Add(1)
-	var conn net.Conn
-	var err error
-	if ex.Kind == "direct" {
-		conn, err = s.dialDirect(ctx, p.Addr.String())
-	} else {
-		conn, err = dialSocks(ctx, ex.Socks, p.Addr.Host, p.Addr.Port)
-	}
+	conn, err := s.dialVia(ctx, ex, p.Addr)
 	if err != nil {
 		statDialFailures.Add(1)
 		code := protocol.AckDialFailed

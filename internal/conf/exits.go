@@ -11,11 +11,12 @@ import (
 // upstream address never travels over the wire, so a client cannot make the
 // server dial an arbitrary local service.
 type Exit struct {
-	Tag     string `yaml:"tag"`
-	Label   string `yaml:"label"`
-	Country string `yaml:"country"` // expected ISO-3166 alpha-2, informational and verified by the verifier
-	Kind    string `yaml:"kind"`    // "direct" or "socks5"
-	Socks   string `yaml:"socks"`   // loopback host:port for kind socks5
+	Tag     string   `yaml:"tag"`
+	Label   string   `yaml:"label"`
+	Country string   `yaml:"country"` // expected ISO-3166 alpha-2, informational and verified by the verifier
+	Kind    string   `yaml:"kind"`    // "direct" or "socks5"
+	Socks   string   `yaml:"socks"`   // loopback host:port for kind socks5
+	Members []string `yaml:"members"` // kind auto: ordered fallback list of other exit tags
 }
 
 // Egress restricts what the server may dial on behalf of a client.
@@ -57,8 +58,28 @@ func (c *Conf) validateExits() []error {
 			if err != nil || ip == nil || !ip.IsLoopback() {
 				errs = append(errs, fmt.Errorf("exits[%d] socks must be a loopback ip:port, got %q", i, e.Socks))
 			}
+		case "auto":
+			if len(e.Members) == 0 {
+				errs = append(errs, fmt.Errorf("exits[%d] auto exit needs members", i))
+			}
 		default:
-			errs = append(errs, fmt.Errorf("exits[%d] kind must be direct or socks5", i))
+			errs = append(errs, fmt.Errorf("exits[%d] kind must be direct, socks5 or auto", i))
+		}
+	}
+	for i, e := range c.Exits {
+		if e.Kind != "auto" {
+			continue
+		}
+		for _, m := range e.Members {
+			ok := false
+			for _, o := range c.Exits {
+				if o.Tag == m && o.Kind != "auto" {
+					ok = true
+				}
+			}
+			if !ok {
+				errs = append(errs, fmt.Errorf("exits[%d] member %q is not a non-auto exit", i, m))
+			}
 		}
 	}
 	for _, s := range c.Egress.DenyCIDRs {
