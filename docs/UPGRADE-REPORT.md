@@ -92,7 +92,7 @@ Findings (n=3, so differences under ~10% are within noise; run-to-run spread is 
 - `replay_guard` and `aes-128-gcm` showed no measurable throughput or CPU cost here. The CPU figure is whole-process s/Gbit on the lab host and is dominated by pcap/syscall work.
 - Larger stream/smux buffers (buf4) look better at 1% loss (about 39 vs 32 Mbps) but this is one config at n=3 and is not adopted without more reps.
 - At 1% loss UDP datagram loss is 2.8-3.7% in tunnel (forwarder channel overflow plus HOL stalls), higher than native UDP's 1-2%: reliable-ordered carriage turns WG's loss-tolerance into stalls.
-- **Not trustworthy:** the `rss-peak-kb` rows are identical for every config (30.7 / 36.4 MB), which is implausible given buffer differences; the VmHWM capture likely reads the wrong PID. No RSS conclusion is drawn; `lab/wg.sh` needs fixing before RSS claims are made. DE1 live RSS is 21 MB.
+- **Not trustworthy:** the `rss-peak-kb` rows are identical for every config (30.7 / 36.4 MB). Cause found: `lab.sh` teardown did not match `paqet-prod`, so 7 idle prod client/server pairs from earlier runs stayed alive and `pgrep | head -1` read the oldest pair every time. No RSS conclusion is drawn from campaign 2. The leftover idle processes (about 26 MB RSS each, no traffic) were also present during later prod-binary runs; their effect on goodput is expected to be small but is not measured. Both scripts are fixed in the next commit; RSS will be re-measured in the DE1-equivalent run. DE1 live RSS is 21 MB.
 
 # Part 1 (first tranche, in-process emulator; superseded where Part 2 has real-path data)
 
