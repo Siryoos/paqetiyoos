@@ -15,6 +15,7 @@ type Server struct {
 	client   *client.Client
 	username string
 	password string
+	override bool
 }
 
 func New(client *client.Client) (*Server, error) {
@@ -23,6 +24,7 @@ func New(client *client.Client) (*Server, error) {
 
 func (s *Server) Start(ctx context.Context, cfg conf.SOCKS5) error {
 	s.username, s.password = cfg.Username, cfg.Password
+	s.override = cfg.ExitOverride && cfg.Listen.IP.IsLoopback() && cfg.Username == "" && cfg.Password == ""
 
 	listener, err := net.Listen("tcp", cfg.Listen.String())
 	if err != nil {
@@ -57,7 +59,8 @@ func (s *Server) serveTCP(ctx context.Context, listener net.Listener) {
 
 func (s *Server) handleTCPConn(ctx context.Context, conn net.Conn) {
 	conn.SetDeadline(time.Now().Add(8 * time.Second))
-	if err := s.negotiate(conn); err != nil {
+	exit, err := s.negotiate(conn)
+	if err != nil {
 		flog.Debugf("SOCKS5 negotiation with %s failed: %v", conn.RemoteAddr(), err)
 		return
 	}
@@ -71,7 +74,7 @@ func (s *Server) handleTCPConn(ctx context.Context, conn net.Conn) {
 	switch req.cmd {
 	case cmdConnect:
 		flog.Debugf("SOCKS5 CONNECT from %s to %s", conn.RemoteAddr(), req.address())
-		s.handleConnect(ctx, conn, req)
+		s.handleConnect(ctx, conn, req, exit)
 	case cmdUDP:
 		flog.Debugf("SOCKS5 UDP_ASSOCIATE from %s", conn.RemoteAddr())
 		s.handleAssociate(ctx, conn, req)
@@ -81,17 +84,17 @@ func (s *Server) handleTCPConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
-func (s *Server) negotiate(conn net.Conn) error {
+func (s *Server) negotiate(conn net.Conn) (string, error) {
 	var hdr [2]byte
 	if _, err := io.ReadFull(conn, hdr[:]); err != nil {
-		return err
+		return "", err
 	}
 	if hdr[0] != ver {
-		return errProtocol
+		return "", errProtocol
 	}
 	methods := make([]byte, hdr[1])
 	if _, err := io.ReadFull(conn, methods); err != nil {
-		return err
+		return "", err
 	}
 
 	want := byte(methodNone)
@@ -101,16 +104,54 @@ func (s *Server) negotiate(conn net.Conn) error {
 	for _, m := range methods {
 		if m == want {
 			if _, err := conn.Write([]byte{ver, want}); err != nil {
-				return err
+				return "", err
 			}
 			if want == methodAuth {
-				return s.authenticate(conn)
+				return "", s.authenticate(conn)
 			}
-			return nil
+			return "", nil
+		}
+	}
+	if s.override && want == methodNone {
+		for _, m := range methods {
+			if m == methodAuth {
+				if _, err := conn.Write([]byte{ver, methodAuth}); err != nil {
+					return "", err
+				}
+				return s.authExit(conn)
+			}
 		}
 	}
 	conn.Write([]byte{ver, methodNA})
-	return errProtocol
+	return "", errProtocol
+}
+
+// authExit accepts user "exit" / password <tag> and returns the tag.
+func (s *Server) authExit(conn net.Conn) (string, error) {
+	var b [2]byte
+	if _, err := io.ReadFull(conn, b[:]); err != nil {
+		return "", err
+	}
+	if b[0] != verAuth {
+		return "", errProtocol
+	}
+	user := make([]byte, b[1])
+	if _, err := io.ReadFull(conn, user); err != nil {
+		return "", err
+	}
+	if _, err := io.ReadFull(conn, b[1:]); err != nil {
+		return "", err
+	}
+	pass := make([]byte, b[1])
+	if _, err := io.ReadFull(conn, pass); err != nil {
+		return "", err
+	}
+	if string(user) != "exit" || len(pass) == 0 || len(pass) > 32 {
+		conn.Write([]byte{verAuth, repFailure})
+		return "", errProtocol
+	}
+	_, err := conn.Write([]byte{verAuth, repSuccess})
+	return string(pass), err
 }
 
 func (s *Server) authenticate(conn net.Conn) error {
