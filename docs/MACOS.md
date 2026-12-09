@@ -90,11 +90,20 @@ Provenance (checksums of engine, helper, sing-box, app, rule sets, git commit, t
 ## Verified vs not yet verified (be precise)
 
 Verified (automated, reproducible):
-- Go helper unit tests: pf rules, rule order (DNS → IPv6 → private → Iran → UDP reject), settings/profile validation, engine YAML, route/ARP parsers.
+- Go helper unit tests: pf rules, rule order (DNS → IPv6 → private → Iran → UDP reject), settings/profile validation, engine YAML, route/ARP parsers, peer-credential authorization, recorded-process recovery (never kills by name), and the serialized connect/disconnect lifecycle under `-race` (40 interleavings: no stale process, pf rule or state file survives a disconnect).
 - The generated sing-box config **passes `sing-box check` 1.14.8** in split-on and split-off modes.
 - App and helper build; app launches; helper API wiring (state, profile, settings, connect refusal with another VPN active) exercised rootless in a scratch root.
 - Engine exit selection end to end over the real pcap transport in the lab (22/22 checks, `docs/bench/2026-12-09/exits-e2e-*.json`).
+- First real MacBook → DE1 canary connection (2026-12-09): utun233 installed, pf anchor loaded, engine and sing-box up, exit probe answered. The installed helper daemon is supervised by launchd; the app icon is generated from `macos/assets/AppIcon-source.png`.
 
-**Not yet verified (needs the administrator prompt on the Mac and the approved DE1 listener):** actual `utun`/route installation, pf kill switch behaviour,
-DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac.
-The app's **Diagnostics > self-test** checks tunnel up, pf anchor, exit IP, IPv6 blocked, DNS resolver identity vs tunnel IP, and UDP blocked, so these can be proven on first run.
+**Not yet verified (needs the administrator prompt on the Mac and the approved DE1 listener):** kill-switch behaviour under a real leak attempt, DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac. A connect is currently refused while another VPN (observed `utun6`) carries the default route; Paqetiyoos deliberately never disconnects other VPNs.
+The app's **Diagnostics > self-test** checks tunnel up, pf anchor, scoped kill switch, exit IP, IPv6 blocked, DNS hijack, and UDP blocked, so these can be proven on first run.
+
+## Privileged helper trust boundary
+
+- **GUI (`Paqetiyoos.app`, user uid 501)**: untrusted input source. It may only *request* operations over the unix socket; it never runs as root.
+- **Local user**: owns the socket (0600) and the app bundle. The helper authenticates every connection by kernel peer credentials (`LOCAL_PEERCRED`), accepting only root and the uid recorded at install time. Socket permissions alone are not the boundary.
+- **Helper (`paqetiyoos-helper`, root, launchd)**: validates every field (`Profile.validate`, `Settings.validate`), bounds request bodies (64 KiB), executes children by argv only (no shell), stores the key root-0600 and never returns it. It is the only component that installs routes/pf rules, and it does so only inside `com.apple/paqetiyoos`.
+- **Children (engine, sing-box)**: started by the helper in their own process group. The kill switch passes only the dedicated `_paqetiyoos` group (sing-box), never all root processes. Recovery kills only pids recorded in `/var/db/paqetiyoos-state.json` after verifying the executable path, so PID reuse cannot hit an unrelated process.
+- **Installer**: runs as root through the macOS administrator prompt. It refuses symlinks, foreign-owned or group/world-writable payload files, verifies `SHA256SUMS`, and never executes the user-writable app-bundle helper as root (recovery uses the installed root-owned helper only). Because the app bundle is user-owned, a compromised *same-user* process remains equivalent to that user's own authority plus social engineering; this residual risk is why the helper does not expose arbitrary command execution.
+

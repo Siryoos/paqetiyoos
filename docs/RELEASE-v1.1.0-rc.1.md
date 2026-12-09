@@ -26,7 +26,7 @@
 | Dashboard/alerts vs live scrape; promtool | pass | report checklist |
 | Alloc/mutex profiles, AF_PACKET, FEC | NOT done | report checklist |
 
-Remaining open gates: the GitHub Actions run, alloc/mutex profiles, AF_PACKET and FEC evaluation, and the soak itself. This RC is a candidate for the lab soak only; it is not approved for deployment.
+Remaining open gates: the Github Actions run, alloc/mutex profiles, AF_PACKET and FEC evaluation. The soak was **early terminated by the owner at 9.04 h of 72 h** (NOT PASSED; evidence in `docs/bench/2026-12-09/soak-early-termination/`). This RC is a candidate for the lab soak only; it is not approved for deployment.
 
 ## Behaviour changes vs v1.0.0-alpha.21
 - ENOBUFS from `pcap_sendpacket` is treated as loss with bounded backoff (previously fatal, which the DE1-equivalent lab reproduced as stream failures).

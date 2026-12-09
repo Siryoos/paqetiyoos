@@ -1,0 +1,5 @@
+base goroutines=20 fds=10 recoveries=0 streams_killed=0 retrans=0 out=283
+c3 goroutines=20 fds=10 recoveries=9 streams_killed=0 retrans=265 out=63396
+c6 goroutines=20 fds=10 recoveries=18 streams_killed=0 retrans=511 out=126566
+c9 goroutines=20 fds=10 recoveries=28 streams_killed=0 retrans=746 out=193322
+final goroutines=20 fds=10 recoveries=28 streams_killed=0 retrans=746 out=193417

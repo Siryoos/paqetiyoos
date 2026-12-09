@@ -1,0 +1,18 @@
+soak state: /home/homelab/paqet-lab-results/soak-rc1
+binary: Version:    v1.1.0-rc.1 Git Tag:    v1.1.0-rc.1 Git Commit: b5a5aeb577cab4d395dad0a91453e0e3d26a20a4 318704b781f858d7855ca8fc487a252b9f3a04933c38c13510a2070e680854de  /opt/bin/paqet-rc
+configured 72.0 h; elapsed 9.05 h; samples 1052; last sample 241 s ago
+transfers ok=146714 failed=200 (failed in cycles with an injected fault: 200)
+cycles=80 injections={'outage-5s': 10, 'outage-20s': 10, 'outage-60s': 10, 'link-flap': 10, 'server-restart': 10, 'idle-10min': 10}
+failures in cycles with NO injection: none
+post-injection health transfers failing: none
+server RSS MB        max      57.8  last      51.5  trend/h -0.159
+client RSS MB        max      55.5  last      48.6  trend/h 0.108
+server goroutines    max     214.0  last      34.0  trend/h 0.016
+client goroutines    max     216.0  last      35.0  trend/h 0.012
+server fds           max      76.0  last      16.0  trend/h -0.004
+client fds           max      78.0  last      17.0  trend/h 0.004
+cgroup mem MB        max     448.3  last     436.0  trend/h -0.014
+tx-queue drops (server/client, last): 0 / 0;  session recoveries server/client: 0 / 106;  cgroup CPU-throttle periods: 0
+process deaths / setup failures: none
+
+VERDICT: INTERRUPTED/STOPPED at 9.0 h of 72.0 h - NOT PASSED
