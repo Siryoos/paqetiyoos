@@ -24,7 +24,8 @@ Legend: [x] done and verified, [~] partly, [ ] not done.
 - [~] Reliability scenarios run once each (section 2.10): all pass except one unexplained failure (400 ms / 5% loss / 1 Mbit download, 3 of 4 transfers); not repeated; leak check only ~4 min
 - [x] TCP-flags resend verified after server restart (section 2.11; 13 default-flag packets leak at recovery, then restored)
 - [x] Replay guard / connect_ack / autownd on the real path incl. master client vs guarded server — 8/8 ok (section 2.11)
-- [ ] Release candidate build + checks; 72 h soak (NOT STARTED)
+- [x] Release candidate v1.1.0-rc.1 built reproducibly (identical sha256 from two builds), provenance in `docs/RELEASE-v1.1.0-rc.1.md`; GitHub CI run still pending
+- [ ] **72 h soak: RUNNING, NOT PASSED.** Started 2026-12-09 08:24:52 UTC (Homelab clock), earliest possible completion 2026-12-12 08:24:52 UTC. State `~/paqet-lab-results/soak-rc1` on Homelab, report via `lab/soak.sh status`. Verdict stays RUNNING until the full 72 h have elapsed. Harness was validated by three short smoke tests (not soaks); the first two found harness bugs (misaligned sample header, faults injected with no traffic, a `pkill -f` that killed the server restart step), all fixed before this start.
 
 # Part 2: real-pcap measurements (Homelab, 2026-12-08)
 
