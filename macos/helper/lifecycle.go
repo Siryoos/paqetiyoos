@@ -386,10 +386,12 @@ func (s *Supervisor) maybeProbe(ctx context.Context, min time.Duration) {
 	s.mu.Unlock()
 	go func() {
 		pr := probeFn("")
+		s.recordProbe(ctx, pr)
+		// Only now is the probe fully finished: tests wait for this flag
+		// before restoring the package-level fakes.
 		s.mu.Lock()
 		s.probing = false
 		s.mu.Unlock()
-		s.recordProbe(ctx, pr)
 	}()
 }
 
