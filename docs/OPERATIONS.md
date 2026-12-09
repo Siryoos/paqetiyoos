@@ -6,7 +6,7 @@ Applies to `dev/transport-upgrade`. Nothing here has been executed against produ
 - Transport stays KCP over raw TCP frames. No UDP listener or dependency was added.
 - Wire format is unchanged for existing messages. New keys are ignored by older binaries (`internal/conf/yaml_test.go`).
 - Opt-in features, all default OFF: `transport.connect_ack`, `kcp.autownd_mbps`, `kcp.replay_guard`, `kcp.block: aes-128-gcm` (GCM requires both ends to change together).
-- Changed defaults: client `sndwnd` 128→512 and `rcvwnd` 512→1024 (client-side only; see report for the measured trade-off).
+- Changed defaults: client `sndwnd` 128→1024 and `rcvwnd` 512→1024 (client-side only; see report for the measured trade-off).
 
 ## Rollout order
 1. **Servers first.** The new server serves old clients unchanged. Enable `metrics.listen: 127.0.0.1:9101` and scrape it (loopback only; use a local exporter/SSH tunnel). Keep the previous binary next to the new one.
