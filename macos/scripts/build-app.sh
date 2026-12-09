@@ -31,9 +31,11 @@ done
 # -buildvcs=false: git metadata (revision/time/dirty flag) must not leak into
 # the binaries - version and commit are already in -ldflags - so the same tree
 # builds bit-identically.
-LD="-s -w -X main.version=$VER+$COMMIT"
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -buildvcs=false -trimpath -ldflags "$LD" -o "$D/paqetiyoos" ./cmd
-GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "$LD" -o "$D/paqetiyoos-helper" ./macos/helper
+BUILT=$(git show -s --format=%cI HEAD)
+LD_ENGINE="-s -w -X paqet/cmd/version.Version=$VER -X paqet/cmd/version.GitCommit=$COMMIT -X paqet/cmd/version.GitTag=$VER -X paqet/cmd/version.BuildTime=$BUILT"
+LD_HELPER="-s -w -X main.version=$VER+$COMMIT"
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -buildvcs=false -trimpath -ldflags "$LD_ENGINE" -o "$D/paqetiyoos" ./cmd
+GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "$LD_HELPER" -o "$D/paqetiyoos-helper" ./macos/helper
 
 # 4. SwiftUI app
 ( cd "$M/App" && swift build -c release --product Paqetiyoos )
