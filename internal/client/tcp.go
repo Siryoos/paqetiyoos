@@ -13,6 +13,12 @@ import (
 const connectAckTimeout = 12 * time.Second
 
 func (c *Client) TCP(ctx context.Context, addr string) (tnet.Strm, error) {
+	return c.TCPVia(ctx, addr, "")
+}
+
+// TCPVia is TCP with an explicit exit tag for this one stream ("" = the
+// client's current exit). Nothing global changes.
+func (c *Client) TCPVia(ctx context.Context, addr, exit string) (tnet.Strm, error) {
 	strm, err := c.newStrm(ctx)
 	if err != nil {
 		flog.Debugf("failed to create stream for TCP %s: %v", addr, err)
@@ -28,7 +34,11 @@ func (c *Client) TCP(ctx context.Context, addr string) (tnet.Strm, error) {
 		return nil, err
 	}
 
-	if tag := c.Exit(); tag != "" {
+	tag := exit
+	if tag == "" {
+		tag = c.Exit()
+	}
+	if tag != "" {
 		return c.tcpExit(ctx, strm, tag, tAddr)
 	}
 
