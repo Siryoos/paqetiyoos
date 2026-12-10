@@ -31,6 +31,26 @@ final class AppModel: ObservableObject {
     var active: Bool { !["disconnected", "unknown"].contains(state) }
     var helperUp: Bool { helperError == nil }
 
+    // Verified firewall enforcement: pf must be enabled, our anchor loaded,
+    // and the main ruleset must evaluate the anchor. Configuration alone is
+    // not sufficient.
+    var pfEnforced: Bool {
+        st?.pfEnabled == true && st?.anchorLoaded == true && st?.anchorWired == true
+    }
+
+    // Routing health: the tunnel is up and the transport session is healthy.
+    var routingHealthy: Bool {
+        connected && st?.engine?.sessions?.first?.state == "healthy"
+    }
+
+    // "Protected" requires verified firewall enforcement, routing health, and
+    // an observed exit identity through the tunnel — not merely process
+    // liveness or configuration.
+    var protected: Bool {
+        connected && pfEnforced && routingHealthy &&
+            st?.probe?.ip != nil && !(st?.probe?.ip?.isEmpty ?? true)
+    }
+
     func start() {
         poll()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in Task { @MainActor in self?.poll() } }

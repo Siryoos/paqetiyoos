@@ -35,7 +35,7 @@ struct PaqetiyoosApp: App {
             if let icon = menuBarIcon {
                 Image(nsImage: icon)
             } else {
-                Image(systemName: model.connected ? "lock.shield.fill" : (model.active ? "arrow.triangle.2.circlepath" : "lock.shield"))
+                Image(systemName: model.protected ? "lock.shield.fill" : (model.connected ? "lock.shield" : (model.active ? "arrow.triangle.2.circlepath" : "lock.shield")))
             }
         }
     }

@@ -265,7 +265,7 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 		return err
 	}
 	// Kill-switch/RST rules first, so nothing leaks while the tunnel is built.
-	tok, err = pfLoad(pfRules(srv, sport, p.LocalPort, st.KillSwitch), tok)
+	tok, err = pfLoad(pfRules(srv, sport, p.LocalPort, st.KillSwitch), tok, st.KillSwitch)
 	s.mu.Lock()
 	s.pf.Token = tok
 	cur := s.pf

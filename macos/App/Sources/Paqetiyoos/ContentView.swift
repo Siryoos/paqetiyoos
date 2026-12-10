@@ -65,21 +65,25 @@ struct Metric: View {
 struct OverviewView: View {
     @EnvironmentObject var m: AppModel
     var protectionColor: Color {
+        if m.protected { return .green }
         switch m.state {
-        case "connected":
-            // Green only when the exit was observed through the tunnel.
-            if m.st?.probe?.ip != nil && !(m.st?.probe?.ip?.isEmpty ?? true) { return .green }
-            return .orange
+        case "connected": return .orange        // connected but not yet verified
         case "connecting", "reconnecting": return .orange
         case "no-internet", "waiting": return .orange
+        case "disconnecting": return .orange
         default: return .gray
         }
     }
     var protectionLabel: String {
+        if m.protected { return "Protected" }
         switch m.state {
         case "connected":
-            if m.st?.probe?.ip != nil && !(m.st?.probe?.ip?.isEmpty ?? true) { return "Protected" }
-            return "Connected (exit not yet verified)"
+            if !m.pfEnforced { return "Connected (firewall not enforced)" }
+            if !m.routingHealthy { return "Connected (routing unhealthy)" }
+            if m.st?.probe?.ip == nil || m.st?.probe?.ip?.isEmpty == true {
+                return "Connected (exit not verified)"
+            }
+            return "Connected (verifying)"
         case "connecting": return "Connecting"
         case "reconnecting": return "Reconnecting"
         case "no-internet": return "Degraded (tunnel up, exit unreachable)"
@@ -135,6 +139,14 @@ struct OverviewView: View {
                         Label(s?.iranSplit == true ? "Iran split: Iranian sites and IPs go direct via your local ISP." : "Iran split: off — all international traffic uses the tunnel.", systemImage: "arrow.triangle.branch")
                         Label(s?.killSwitch == true ? "Kill switch: on (non-tunnel traffic is blocked on the physical interface)." : "Kill switch: off.", systemImage: "hand.raised")
                         Label("IPv6 blocked; international UDP (incl. QUIC) rejected so apps fall back to TCP.", systemImage: "network.badge.shield.half.filled")
+                        HStack(spacing: 12) {
+                            Label(m.pfEnforced ? "PF enforced" : "PF not enforced",
+                                  systemImage: m.pfEnforced ? "checkmark.shield" : "xmark.shield")
+                                .foregroundColor(m.pfEnforced ? .green : .orange)
+                            Label(m.routingHealthy ? "Routing healthy" : "Routing unhealthy",
+                                  systemImage: m.routingHealthy ? "checkmark.shield" : "xmark.shield")
+                                .foregroundColor(m.routingHealthy ? .green : .orange)
+                        }.font(.caption2).foregroundColor(.secondary)
                     }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Text("“Direct” uses whatever network this Mac is on. Outside Iran it does not give an Iranian IP.").font(.caption).foregroundColor(.secondary)

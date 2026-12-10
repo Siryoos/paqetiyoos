@@ -109,6 +109,10 @@ struct HState: Decodable {
     var rules: [RuleJ]?
     var otherVpn: String?
     var attempts: Int?
+    // Verified firewall enforcement (not just configuration).
+    var pfEnabled: Bool?
+    var anchorLoaded: Bool?
+    var anchorWired: Bool?
 }
 
 struct ExitJ: Decodable, Identifiable, Hashable { var tag: String; var label: String; var country: String; var kind: String; var id: String { tag } }

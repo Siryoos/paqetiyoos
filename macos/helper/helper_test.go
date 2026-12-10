@@ -218,3 +218,116 @@ func TestEnsureAnchorWired(t *testing.T) {
 		})
 	}
 }
+
+// pfFlushPhysicalStates must flush states only on physical interfaces (en*,
+// bridge*) and leave loopback/tunnel interfaces untouched.
+func TestPfFlushPhysicalStates(t *testing.T) {
+	setupFake(t)
+	var flushed []string
+	fake := run
+	run = func(name string, args ...string) (string, error) {
+		if name == "/sbin/ifconfig" && len(args) == 1 && args[0] == "-l" {
+			return "lo0 en0 en1 bridge0 utun233", nil
+		}
+		if name == "/sbin/pfctl" && len(args) >= 4 && args[0] == "-i" && args[2] == "-F" && args[3] == "state" {
+			flushed = append(flushed, args[1])
+			return "", nil
+		}
+		return fake(name, args...)
+	}
+	defer func() { run = fake }()
+
+	if err := pfFlushPhysicalStates(); err != nil {
+		t.Fatalf("pfFlushPhysicalStates: %v", err)
+	}
+
+	// Physical interfaces must be flushed.
+	seen := map[string]bool{}
+	for _, f := range flushed {
+		seen[f] = true
+	}
+	for _, want := range []string{"en0", "en1", "bridge0"} {
+		if !seen[want] {
+			t.Errorf("pfFlushPhysicalStates did not flush interface %q; flushed=%v", want, flushed)
+		}
+	}
+	// Loopback and tunnel interfaces must not be flushed.
+	for _, not := range []string{"lo0", "utun233"} {
+		if seen[not] {
+			t.Errorf("pfFlushPhysicalStates incorrectly flushed interface %q", not)
+		}
+	}
+}
+
+// pfLoad with killSwitch=true must flush physical interface states after
+// loading the anchor rules.
+func TestPfLoadFlushesStatesWithKillSwitch(t *testing.T) {
+	setupFake(t)
+	var flushed []string
+	fake := run
+	run = func(name string, args ...string) (string, error) {
+		a := strings.Join(args, " ")
+		switch {
+		case a == "-sr":
+			return "", nil // no main ruleset, will load stock
+		case a == "-f /etc/pf.conf":
+			return "", nil // load stock
+		case strings.HasPrefix(a, "-a "+anchorName+" -f"):
+			return "", nil // load anchor rules
+		case a == "-E":
+			return "Token : 42\n", nil
+		case strings.HasPrefix(a, "-i ") && strings.Contains(a, "-F state"):
+			parts := strings.Fields(a)
+			flushed = append(flushed, parts[1])
+			return "", nil
+		}
+		return fake(name, args...)
+	}
+	defer func() { run = fake }()
+
+	// Also need loadSettings / otherVPN / detectNet not called by pfLoad directly.
+	rules := pfRules(netip.MustParseAddr("198.51.100.7"), "9443", 32101, true)
+	tok, err := pfLoad(rules, "", true)
+	if err != nil {
+		t.Fatalf("pfLoad: %v", err)
+	}
+	if tok != "42" {
+		t.Fatalf("expected token 42, got %q", tok)
+	}
+	if len(flushed) == 0 {
+		t.Error("pfLoad with killSwitch=true did not flush any states")
+	}
+}
+
+// pfLoad with killSwitch=false must not flush states.
+func TestPfLoadDoesNotFlushStatesWithoutKillSwitch(t *testing.T) {
+	setupFake(t)
+	flushed := false
+	fake := run
+	run = func(name string, args ...string) (string, error) {
+		a := strings.Join(args, " ")
+		switch {
+		case a == "-sr":
+			return "", nil
+		case a == "-f /etc/pf.conf":
+			return "", nil
+		case strings.HasPrefix(a, "-a "+anchorName+" -f"):
+			return "", nil
+		case a == "-E":
+			return "Token : 42\n", nil
+		case strings.HasPrefix(a, "-i ") && strings.Contains(a, "-F state"):
+			flushed = true
+			return "", nil
+		}
+		return fake(name, args...)
+	}
+	defer func() { run = fake }()
+
+	rules := pfRules(netip.MustParseAddr("198.51.100.7"), "9443", 32101, false)
+	if _, err := pfLoad(rules, "", false); err != nil {
+		t.Fatalf("pfLoad: %v", err)
+	}
+	if flushed {
+		t.Error("pfLoad with killSwitch=false should not flush states")
+	}
+}

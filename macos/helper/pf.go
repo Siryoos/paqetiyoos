@@ -72,7 +72,15 @@ func ensureAnchorWired() error {
 
 // pfLoad installs the anchor rules (in a file under runDir, root-only) and takes
 // one enable-reference if the caller has none. It returns the token to keep.
-func pfLoad(rules, token string) (string, error) {
+//
+// When the rules contain a kill switch, existing pf state entries are flushed
+// from physical interfaces so that already-established connections cannot bypass
+// the newly-activated block rule via stateful inspection. This is fail-closed
+// behavior: existing direct connections reset and must be re-established through
+// the tunnel (or remain blocked while the tunnel is down). Only physical
+// interfaces (en*, bridge*) are touched; loopback and tunnel states are left
+// intact so unrelated system connections on those interfaces are unaffected.
+func pfLoad(rules, token string, killSwitch bool) (string, error) {
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return token, err
 	}
@@ -98,6 +106,11 @@ func pfLoad(rules, token string) (string, error) {
 	if out, err := run("/sbin/pfctl", "-a", anchorName, "-f", f.Name()); err != nil {
 		return token, fmt.Errorf("pfctl load: %v: %s", err, strings.TrimSpace(out))
 	}
+	if killSwitch {
+		if err := pfFlushPhysicalStates(); err != nil {
+			return token, fmt.Errorf("pf state flush: %v", err)
+		}
+	}
 	if token == "" {
 		out, _ := run("/sbin/pfctl", "-E")
 		if m := tokenRe.FindStringSubmatch(out); m != nil {
@@ -105,6 +118,28 @@ func pfLoad(rules, token string) (string, error) {
 		}
 	}
 	return token, nil
+}
+
+// pfFlushPhysicalStates removes pf state table entries on physical interfaces
+// (en*, bridge*). This prevents already-established connections from bypassing
+// a newly-activated kill switch through stateful inspection. Only physical
+// interfaces are flushed; loopback and tunnel states are untouched.
+func pfFlushPhysicalStates() error {
+	out, err := run("/sbin/ifconfig", "-l")
+	if err != nil {
+		return fmt.Errorf("ifconfig -l: %v", err)
+	}
+	for _, iface := range strings.Fields(out) {
+		if !strings.HasPrefix(iface, "en") && !strings.HasPrefix(iface, "bridge") {
+			continue
+		}
+		if _, err := run("/sbin/pfctl", "-i", iface, "-F", "state"); err != nil {
+			// Non-fatal: the interface may not have any states or pf may not
+			// be evaluating it yet. Continue with the remaining interfaces.
+			continue
+		}
+	}
+	return nil
 }
 
 // pfClear removes only our anchor and releases only our enable-reference, so

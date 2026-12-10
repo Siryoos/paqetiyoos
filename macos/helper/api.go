@@ -264,7 +264,31 @@ func (s *Supervisor) snapshot() map[string]any {
 			m["engine"] = raw
 		}
 	}
+	// Verified firewall enforcement: the Protected UI state requires that pf
+	// is actually enabled, our anchor is loaded into the kernel, and the main
+	// ruleset evaluates the anchor. Configuration alone is not sufficient.
+	m["pf_enabled"] = pfIsEnabled()
+	m["anchor_loaded"] = anchorIsLoaded()
+	m["anchor_wired"] = anchorIsWired()
 	return m
+}
+
+// pfIsEnabled reports whether pf is currently enabled in the kernel.
+func pfIsEnabled() bool {
+	out, _ := run("/sbin/pfctl", "-s", "info")
+	return strings.Contains(out, "Status: Enabled")
+}
+
+// anchorIsLoaded reports whether our pf anchor has rules loaded.
+func anchorIsLoaded() bool {
+	out, _ := run("/sbin/pfctl", "-a", anchorName, "-sr")
+	return strings.TrimSpace(out) != ""
+}
+
+// anchorIsWired reports whether the main pf ruleset evaluates our anchor.
+func anchorIsWired() bool {
+	wired, _, err := anchorWired()
+	return err == nil && wired
 }
 
 type check struct {
