@@ -30,8 +30,6 @@ struct Banner: View {
     @EnvironmentObject var m: AppModel
     var body: some View {
         VStack(spacing: 0) {
-            Text("EXPERIMENTAL — personal canary build \(appVersion). Not for customer production.")
-                .font(.caption.bold()).frame(maxWidth: .infinity).padding(4).background(Color.orange.opacity(0.25))
             if !m.helperUp {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.yellow)
@@ -158,11 +156,24 @@ struct OverviewView: View {
 struct ExitsView: View {
     @EnvironmentObject var m: AppModel
     private var choice: String { m.exitChoice }
+    private var autoExit: ExitJ? { m.exits.first { $0.tag == "auto" } }
+    // Verified public IP -> tags: several tunnels can share one exit identity.
+    private var sameIP: [String: [String]] {
+        var d: [String: [String]] = [:]
+        for v in m.verify where v.error.isEmpty && !v.ip.isEmpty { d[v.ip, default: []].append(v.tag) }
+        return d
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Exit locations").font(.title2.bold())
             Text("Exits are defined on the server and authorised for this client. Changing the exit affects only this client's new connections; no server-wide routing changes. The MacBook-to-server transport stays Paqetiyoos.").font(.callout).foregroundColor(.secondary)
             if !m.connected { Text("Connect to load the authorised exit list.").foregroundColor(.orange) }
+            HStack {
+                Button("Automatic (health-aware)") { m.selectExit("auto", reset: m.exitReset) }
+                    .disabled(!m.connected || m.busy || autoExit == nil || m.selectedExit == "auto")
+                if m.selectedExit == "auto" { Text("in use").font(.caption).padding(4).background(Color.green.opacity(0.25)).cornerRadius(4) }
+                Text("Tries a working exit first and fails over when one stops answering.").font(.caption).foregroundColor(.secondary)
+            }
             List(m.exits, selection: Binding(get: { choice.isEmpty ? m.selectedExit : choice }, set: { m.exitChoice = $0 ?? "" })) { e in
                 HStack {
                     Text(flag(e.country)).font(.title2)
@@ -170,7 +181,12 @@ struct ExitsView: View {
                     Spacer()
                     if e.tag == m.selectedExit { Text("in use").font(.caption).padding(4).background(Color.green.opacity(0.25)).cornerRadius(4) }
                     if let v = m.verify.first(where: { $0.tag == e.tag }) {
-                        Text(v.error.isEmpty ? "\(v.ip) · \(v.country) \(v.match ? "✓" : "✗ unexpected")" : "✗ \(v.error)").font(.caption.monospaced())
+                        let dup = (sameIP[v.ip] ?? []).filter { $0 != e.tag }
+                        Text(v.error.isEmpty
+                             ? "\(v.ip) · \(v.country) \(v.match ? "✓" : "✗ unexpected")\(dup.isEmpty ? "" : " · same IP as \(dup.joined(separator: ", "))")"
+                             : "✗ \(v.error)")
+                            .font(.caption.monospaced())
+                            .foregroundColor(v.error.isEmpty && v.match ? .secondary : .red)
                     }
                 }.tag(e.tag)
             }.frame(minHeight: 220)
@@ -311,14 +327,15 @@ struct AboutView: View {
                 }
                 VStack(alignment: .leading) {
                     Text("Paqetiyoos for macOS").font(.title.bold())
-                    Text("Release status: EXPERIMENTAL (personal canary). Not promoted to customer production.").foregroundColor(.orange)
-                    Text("App \(appVersion)   Helper \(m.st?.version ?? "not running")")
+                    Text("Network privacy boundary between this Mac and internet services.").foregroundColor(.secondary)
+                    Text("App \(appVersion)   Helper \(m.st?.version ?? "not running")").font(.caption.monospaced())
                 }
             }
             Divider()
             Text("Transport: Paqetiyoos (KCP + smux over raw TCP, TCP-only).").font(.callout)
             Text("Routing engine: sing-box (GPL-3.0-or-later, https://github.com/SagerNet/sing-box), bundled as a separate helper process. License text is in the app bundle. It adds roughly 40–90 MB RAM while connected.").font(.callout)
             Text("Rule sets: Chocolate4U/Iran-sing-box-rules (GPL-3.0).").font(.callout)
+            Text("It cannot hide browser fingerprints, cookies, account or device identifiers, timezone or application-level tracking.").font(.callout)
             Text("Nothing is changed in other VPN profiles. Networking is restored on disconnect, quit, and uninstall.").font(.callout)
             Spacer()
         }.padding(16)

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-let appVersion = "0.1.0-experimental.1"
+let appVersion = "1.0.0"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
@@ -24,7 +24,7 @@ struct PaqetiyoosApp: App {
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("Paqetiyoos (experimental)", id: "main") {
+        WindowGroup("Paqetiyoos", id: "main") {
             ContentView().environmentObject(model)
                 .frame(minWidth: 760, minHeight: 540)
                 .onAppear { delegate.model = model; model.start() }
@@ -54,7 +54,7 @@ struct MenuBarContent: View {
     @EnvironmentObject var m: AppModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Text("Paqetiyoos (experimental): \(m.state)")
+        Text("Paqetiyoos: \(m.state)")
         if let p = m.st?.probe, let ip = p.ip, !ip.isEmpty { Text("\(flag(p.country ?? "")) \(ip)  \(p.country ?? "")") }
         if m.connected { Text("↓ \(fmtRate(m.downBps))   ↑ \(fmtRate(m.upBps))") }
         Divider()
