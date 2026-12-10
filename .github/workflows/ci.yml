@@ -1,0 +1,65 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [master, "dev/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - run: go test -run xxx -fuzz FuzzRead -fuzztime 30s ./internal/protocol
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
+
+  perf-gate:
+    # New defaults must keep beating the previous release's defaults (relative, same runner, best of 3).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - run: PAQET_PERF_GATE=1 go test -count=1 -run TestPerfGate -v ./internal/tnet/kcp
+
+  deploy-artifacts:
+    # Dashboards, alert rules and lab scripts must stay valid.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: for f in lab/*.sh; do bash -n "$f"; done
+      - run: python3 -c "import json;json.load(open('deploy/grafana/paqet-transport.json'))"
+      - name: promtool check rules
+        run: |
+          curl -sSL https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz | tar xz
+          ./prometheus-2.55.1.linux-amd64/promtool check rules deploy/prometheus/paqet-alerts.yml
+
+  secrets:
+    # Scan for credentials, keys and other secrets that must never be committed.
+    # The Paqetiyoos repo is public; this gate prevents accidental disclosure.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pin a real release tag: there is no `v3` tag in the action repo, so the
+      # floating major reference failed to resolve on every run.
+      - uses: trufflesecurity/trufflehog@v3.100.1
+        with:
+          path: .
+          exclude_repo: true
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+      - run: CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o paqet ./cmd
+      - run: sha256sum paqet | tee paqet.sha256
+      - uses: actions/upload-artifact@v4
+        with: { name: paqet-linux-amd64, path: "paqet\npaqet.sha256" }

@@ -20,8 +20,15 @@ type KCP struct {
 	MTU    int `yaml:"mtu"`
 	Rcvwnd int `yaml:"rcvwnd"`
 	Sndwnd int `yaml:"sndwnd"`
-	Dshard int `yaml:"dshard"`
-	Pshard int `yaml:"pshard"`
+	// AutoWndMbps > 0 enables adaptive window sizing toward this per-session
+	// throughput target (window = target*minRTT/MTU, bounded by AutoWndMax).
+	AutoWndMbps int `yaml:"autownd_mbps"`
+	AutoWndMax  int `yaml:"autownd_max"`
+	// ReplayGuard (server) rejects sessions whose random KCP conv ID was already seen in the
+	// last hour, defeating replay of captured sessions. Wire-compatible; opt-in.
+	ReplayGuard bool `yaml:"replay_guard"`
+	Dshard      int  `yaml:"dshard"`
+	Pshard      int  `yaml:"pshard"`
 
 	Block_ string `yaml:"block"`
 	Key    string `yaml:"key"`
@@ -49,14 +56,16 @@ func (k *KCP) setDefaults(role string) {
 		if role == "server" {
 			k.Rcvwnd = 1024
 		} else {
-			k.Rcvwnd = 512
+			k.Rcvwnd = 1024
 		}
 	}
 	if k.Sndwnd == 0 {
 		if role == "server" {
 			k.Sndwnd = 1024
 		} else {
-			k.Sndwnd = 128
+			// 512 capped upload at ~62 Mbit/s at 93 ms RTT (window x MTU / RTT);
+			// 1024 measured 70.6 vs 42.9 Mbit/s at 100 ms (docs/bench/2026-12-08/final3.jsonl).
+			k.Sndwnd = 1024
 		}
 	}
 
@@ -66,6 +75,10 @@ func (k *KCP) setDefaults(role string) {
 	// if k.Pshard == 0 {
 	// 	k.Pshard = 3
 	// }
+
+	if k.AutoWndMbps > 0 && k.AutoWndMax == 0 {
+		k.AutoWndMax = 4096
+	}
 
 	if k.Block_ == "" {
 		k.Block_ = "aes"
@@ -103,6 +116,13 @@ func (k *KCP) validate() []error {
 	}
 	if k.Sndwnd < 1 || k.Sndwnd > 32768 {
 		errors = append(errors, fmt.Errorf("KCP sndwnd must be between 1-32768"))
+	}
+
+	if k.AutoWndMbps < 0 || k.AutoWndMbps > 10000 {
+		errors = append(errors, fmt.Errorf("KCP autownd_mbps must be 0-10000"))
+	}
+	if k.AutoWndMax < 0 || k.AutoWndMax > 32768 {
+		errors = append(errors, fmt.Errorf("KCP autownd_max must be 0-32768"))
 	}
 
 	validBlocks := []string{"aes", "aes-128", "aes-128-gcm", "aes-192", "salsa20", "blowfish", "twofish", "cast5", "3des", "tea", "xtea", "xor", "sm4", "none", "null"}

@@ -17,8 +17,20 @@ func (s *Server) handleUDPProtocol(ctx context.Context, strm tnet.Strm, p *proto
 }
 
 func (s *Server) handleUDP(ctx context.Context, strm tnet.Strm, addr string) {
-	dialer := &net.Dialer{Timeout: 8 * time.Second}
-	conn, err := dialer.DialContext(ctx, "udp", addr)
+	var conn net.Conn
+	var err error
+	if s.cfg != nil && (s.cfg.Egress.DenyPrivate || len(s.cfg.Egress.Prefixes) > 0) {
+		// same policy as TCP: screen the written host, re-check the resolved IP
+		if h, _, e := net.SplitHostPort(addr); e == nil && s.deniedHost(h) {
+			statEgressRejected.Add(1)
+			flog.Warnf("UDP stream %d: destination %s denied", strm.SID(), addr)
+			return
+		}
+		conn, err = s.dialDirectNet(ctx, "udp", addr)
+	} else {
+		dialer := &net.Dialer{Timeout: 8 * time.Second}
+		conn, err = dialer.DialContext(ctx, "udp", addr)
+	}
 	if err != nil {
 		flog.Errorf("failed to establish UDP connection to %s for stream %d: %v", addr, strm.SID(), err)
 		return

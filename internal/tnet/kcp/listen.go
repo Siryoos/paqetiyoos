@@ -8,6 +8,7 @@ import (
 	"github.com/xtaci/smux"
 
 	"paqet/internal/conf"
+	"paqet/internal/metrics"
 	"paqet/internal/socket"
 	"paqet/internal/tnet"
 )
@@ -16,6 +17,7 @@ type Listener struct {
 	PacketConn *socket.PacketConn
 	cfg        *conf.KCP
 	listener   *kcp.Listener
+	guard      *replayGuard
 }
 
 func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
@@ -31,13 +33,31 @@ func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
 		return nil, fmt.Errorf("kcp: failed to serve connection: %w", err)
 	}
 
-	return &Listener{PacketConn: packetConn, cfg: cfg, listener: l}, nil
+	ln := &Listener{PacketConn: packetConn, cfg: cfg, listener: l}
+	if cfg.ReplayGuard {
+		ln.guard = newReplayGuard(0, 0)
+		metrics.Register(metrics.Gauge{Name: "paqet_replay_rejected_sessions_total", Help: "sessions rejected because their KCP conv was already seen (replayed capture)", Value: func() float64 {
+			ln.guard.mu.Lock()
+			defer ln.guard.mu.Unlock()
+			return float64(ln.guard.Rejected)
+		}})
+	}
+	return ln, nil
 }
 
 func (l *Listener) Accept() (tnet.Conn, error) {
-	conn, err := l.listener.AcceptKCP()
-	if err != nil {
-		return nil, fmt.Errorf("kcp: failed to accept connection: %w", err)
+	var conn *kcp.UDPSession
+	for {
+		c, err := l.listener.AcceptKCP()
+		if err != nil {
+			return nil, fmt.Errorf("kcp: failed to accept connection: %w", err)
+		}
+		if l.guard != nil && !l.guard.fresh(c.GetConv()) {
+			c.Close()
+			continue
+		}
+		conn = c
+		break
 	}
 	aplConf(conn, l.cfg)
 	sess, err := smux.Server(conn, smuxConf(l.cfg))
@@ -45,7 +65,7 @@ func (l *Listener) Accept() (tnet.Conn, error) {
 		conn.Close()
 		return nil, fmt.Errorf("kcp: failed to create smux session: %w", err)
 	}
-	return &Conn{nil, conn, sess}, nil
+	return &Conn{nil, conn, sess, autoStop(conn, l.cfg)}, nil
 }
 
 func (l *Listener) Close() error {

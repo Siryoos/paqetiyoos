@@ -1,12 +1,14 @@
 package run
 
 import (
+	"context"
 	"log"
 
 	"github.com/spf13/cobra"
 
 	"paqet/internal/conf"
 	"paqet/internal/flog"
+	"paqet/internal/metrics"
 )
 
 var confPath string
@@ -25,6 +27,11 @@ var Cmd = &cobra.Command{
 			log.Fatalf("failed to parse configuration: %v", err)
 		}
 		initialize(cfg)
+		if cfg.Metrics.Listen != "" {
+			if err := metrics.Serve(context.Background(), cfg.Metrics.Listen, cfg.Metrics.Pprof); err != nil {
+				log.Fatalf("failed to start metrics endpoint: %v", err)
+			}
+		}
 
 		switch cfg.Role {
 		case "client":

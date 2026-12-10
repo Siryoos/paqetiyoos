@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  sing-box is a separate bundled process started by the root helper
+  (GPL-3.0-or-later, see the bundled license). It creates the utun interface as
+  root; no entitlement is required or granted.
+-->
+<plist version="1.0"><dict/></plist>

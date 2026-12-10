@@ -49,6 +49,7 @@ server:
 transport:
   protocol: "kcp"  # Transport protocol (currently only "kcp" supported)
   conn: 1          # Number of connections (1-256, default: 1)
+  connect_ack: false  # true = wait for server to confirm the outbound dial (SOCKS5 replies become accurate). Requires server >= this release; enable only after upgrading servers.
 
 
   # KCP protocol settings
@@ -83,8 +84,8 @@ transport:
                               # Setting true reduces latency but increases bandwidth usage
 
     # mtu: 1350              # Maximum transmission unit (50-1500)
-    # rcvwnd: 512            # Receive window size (default for client)
-    # sndwnd: 128            # Send window size (default for client)
+    # rcvwnd: 1024           # Receive window size (default for client; master was 512)
+    # sndwnd: 1024           # Send window size (default for client; master was 128)
 
     # Encryption settings
     # block: "aes"                    # Encryption: aes, aes-128, aes-128-gcm, aes-192, salsa20, blowfish, twofish, cast5, 3des, tea, xtea, xor, sm4, none, null.
@@ -101,3 +102,7 @@ transport:
 # Use these only if you need FEC for very lossy networks:
 #   dshard: 10    # Data shards for FEC
 #   pshard: 3     # Parity shards for FEC
+
+# Optional Prometheus endpoint (loopback only; disabled when empty)
+metrics:
+  listen: ""   # e.g. "127.0.0.1:9100"

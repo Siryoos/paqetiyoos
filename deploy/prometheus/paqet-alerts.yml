@@ -1,0 +1,46 @@
+groups:
+  - name: paqet
+    rules:
+      - alert: PaqetSessionNotHealthy
+        expr: max by (instance, session) (paqet_session_state) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "paqet session {{ $labels.session }} on {{ $labels.instance }} not healthy for 5m"}
+      - alert: PaqetAllSessionsFailed
+        expr: min by (instance) (paqet_session_state) >= 3
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "all paqet sessions failed on {{ $labels.instance }} (tunnel down)"}
+      - alert: PaqetStreamsKilled
+        expr: increase(paqet_session_streams_killed_total[15m]) > 0
+        labels: {severity: warning}
+        annotations: {summary: "streams were cut by a session replacement on {{ $labels.instance }}"}
+      - alert: PaqetHighRetransmit
+        expr: rate(paqet_kcp_retrans_segs[10m]) / clamp_min(rate(paqet_kcp_out_segs[10m]), 1) > 0.15
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "KCP retransmit ratio >15% on {{ $labels.instance }} (lossy path or window overshoot)"}
+      - alert: PaqetTxQueueDrops
+        expr: rate(paqet_tx_queue_full_dropped_total[5m]) > 1 or rate(paqet_tx_errors_total[5m]) > 0
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "packet TX drops/errors on {{ $labels.instance }} (kernel queue or NIC)"}
+      - alert: PaqetCpuNearDE1Limit
+        expr: rate(paqet_process_cpu_seconds_total[5m]) > 1.6
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "paqet uses >1.6 cores on {{ $labels.instance }} (DE1 budget is 2 vCPU shared)"}
+      - alert: PaqetMemoryHigh
+        expr: paqet_process_resident_memory_bytes > 1.2e9
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "paqet RSS >1.2 GB on {{ $labels.instance }}"}
+      - alert: PaqetGoroutineLeak
+        expr: deriv(paqet_goroutines[1h]) > 0.05 and avg_over_time(paqet_server_streams_active[1h]) < 5
+        for: 2h
+        labels: {severity: warning}
+        annotations: {summary: "goroutines growing steadily with no matching stream load on {{ $labels.instance }}"}
+      - alert: PaqetReplayAttempts
+        expr: increase(paqet_replay_rejected_sessions_total[1h]) > 3
+        labels: {severity: warning}
+        annotations: {summary: "replayed sessions rejected on {{ $labels.instance }} (possible capture/replay attempt)"}

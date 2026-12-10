@@ -9,6 +9,7 @@ require (
 	github.com/xtaci/kcp-go/v5 v5.7.8
 	github.com/xtaci/smux v1.5.53
 	golang.org/x/crypto v0.59.0
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -23,5 +24,4 @@ require (
 	github.com/puzpuzpuz/xsync/v4 v4.5.0 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 )

@@ -1,0 +1,6 @@
+File: paqet-rc
+Build ID: 4a9d1e194ec06a5a5aca809c32f39271588c835c
+Type: goroutine
+Time: 2026-12-09 16:26:59 UTC
+Showing nodes accounting for 0, 0% of 0 total
+      flat  flat%   sum%        cum   cum%

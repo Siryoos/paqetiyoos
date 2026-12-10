@@ -21,6 +21,27 @@ const (
 	PTCPF PType = 0x03
 	PTCP  PType = 0x04
 	PUDP  PType = 0x05
+	// PTCPA is PTCP that the server answers with a PACK once the outbound
+	// dial has succeeded or failed (opt-in; servers older than v1.1 reject it).
+	PTCPA PType = 0x06
+	PACK  PType = 0x07
+	// PTCPX is PTCP with a server-side exit tag; the server always answers
+	// with a PACK (status 0 ok, 1 dial failed, 2 unknown exit, 3 destination
+	// denied, 4 stream limit). Opt-in; servers older than v1.2 reject it.
+	PTCPX PType = 0x08
+	// PEXITS asks the server for its authorized exit list; the answer is a
+	// PEXITL whose body is a JSON document (<= maxBodyLen).
+	PEXITS PType = 0x09
+	PEXITL PType = 0x0A
+)
+
+// PACK status codes for PTCPX.
+const (
+	AckOK         byte = 0
+	AckDialFailed byte = 1
+	AckUnknown    byte = 2
+	AckDenied     byte = 3
+	AckBusy       byte = 4
 )
 
 const (
@@ -47,6 +68,11 @@ type Proto struct {
 	Type PType
 	Addr *tnet.Addr
 	TCPF []conf.TCPF
+	// Status is the PACK result: 0 = connected, non-zero = dial failed.
+	Status byte
+	// Tag is the exit tag of a PTCPX; Body is the raw PEXITL document.
+	Tag  string
+	Body []byte
 }
 
 func encodeTCPF(f conf.TCPF) uint16 {
@@ -104,7 +130,36 @@ func (p *Proto) Write(w io.Writer) error {
 	case PPING, PPONG:
 		// no body
 
-	case PTCP, PUDP:
+	case PACK:
+		body = append(body, p.Status)
+
+	case PEXITS:
+		// no body
+
+	case PEXITL:
+		body = append(body, p.Body...)
+
+	case PTCPX:
+		if p.Addr == nil {
+			return errors.New("protocol: address required")
+		}
+		if len(p.Tag) == 0 || len(p.Tag) > 32 {
+			return errors.New("protocol: exit tag must be 1-32 bytes")
+		}
+		host := []byte(p.Addr.Host)
+		if len(host) > maxHostLen {
+			return fmt.Errorf("protocol: host length %d exceeds max %d", len(host), maxHostLen)
+		}
+		if p.Addr.Port < 0 || p.Addr.Port > maxPort {
+			return fmt.Errorf("protocol: port %d out of range", p.Addr.Port)
+		}
+		body = append(body, byte(len(p.Tag)))
+		body = append(body, p.Tag...)
+		body = append(body, byte(len(host)))
+		body = append(body, host...)
+		body = binary.BigEndian.AppendUint16(body, uint16(p.Addr.Port))
+
+	case PTCP, PTCPA, PUDP:
 		if p.Addr == nil {
 			return errors.New("protocol: address required")
 		}
@@ -157,7 +212,7 @@ func (p *Proto) Read(r io.Reader) error {
 		return fmt.Errorf("protocol: unsupported version 0x%02x (want 0x%02x)", hdr[1], VERSION)
 	}
 	p.Type = hdr[2]
-	p.Addr, p.TCPF = nil, nil
+	p.Addr, p.TCPF, p.Status, p.Tag, p.Body = nil, nil, 0, "", nil
 
 	n := int(binary.BigEndian.Uint16(hdr[3:]))
 	if n > maxBodyLen {
@@ -172,7 +227,38 @@ func (p *Proto) Read(r io.Reader) error {
 	case PPING, PPONG:
 		return nil
 
-	case PTCP, PUDP:
+	case PEXITS:
+		return nil
+
+	case PEXITL:
+		p.Body = body
+		return nil
+
+	case PTCPX:
+		if len(body) < 1 {
+			return errors.New("protocol: truncated exit body")
+		}
+		tl := int(body[0])
+		if tl == 0 || tl > 32 || 1+tl+1 > len(body) {
+			return fmt.Errorf("protocol: bad exit tag length %d", tl)
+		}
+		p.Tag = string(body[1 : 1+tl])
+		rest := body[1+tl:]
+		hl := int(rest[0])
+		if hl > maxHostLen || 1+hl+2 != len(rest) {
+			return fmt.Errorf("protocol: bad host length %d", hl)
+		}
+		p.Addr = &tnet.Addr{Host: string(rest[1 : 1+hl]), Port: int(binary.BigEndian.Uint16(rest[1+hl:]))}
+		return nil
+
+	case PACK:
+		if len(body) != 1 {
+			return errors.New("protocol: bad ack body")
+		}
+		p.Status = body[0]
+		return nil
+
+	case PTCP, PTCPA, PUDP:
 		if len(body) < 3 {
 			return errors.New("protocol: truncated address body")
 		}

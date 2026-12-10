@@ -1,0 +1,76 @@
+=== down1g cli top (cum)
+File: paqet-new
+Build ID: 2e2bb10ce18654c5238bb8e28d6e92b83d94deca
+Type: cpu
+Time: 2026-12-09 06:00:27 UTC
+Duration: 20s, Total samples = 11.31s (56.55%)
+Showing nodes accounting for 6.67s, 58.97% of 11.31s total
+Dropped 177 nodes (cum <= 0.06s)
+Showing top 28 nodes out of 128
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      6.75s 59.68%  github.com/xtaci/kcp-go/v5.(*UDPSession).readLoop
+     0.01s 0.088% 0.088%      6.75s 59.68%  github.com/xtaci/kcp-go/v5.(*UDPSession).readLoopGeneric
+     0.02s  0.18%  0.27%      4.38s 38.73%  github.com/xtaci/kcp-go/v5.(*UDPSession).dispatch
+     0.03s  0.27%  0.53%      2.83s 25.02%  github.com/xtaci/kcp-go/v5.(*blockCrypt).Decrypt
+         0     0%  0.53%      2.79s 24.67%  github.com/xtaci/kcp-go/v5.decrypt
+     0.32s  2.83%  3.36%      2.79s 24.67%  github.com/xtaci/kcp-go/v5.decrypt16
+         0     0%  3.36%      2.75s 24.31%  paqet/internal/pkg/buffer.CopyT
+         0     0%  3.36%      2.75s 24.31%  paqet/internal/socks.(*Server).handleConnect.func1
+     0.01s 0.088%  3.45%      2.53s 22.37%  net.(*conn).Write
+     0.01s 0.088%  3.54%      2.52s 22.28%  internal/poll.(*FD).Write
+         0     0%  3.54%      2.52s 22.28%  net.(*netFD).Write
+     2.49s 22.02% 25.55%      2.49s 22.02%  internal/runtime/syscall/linux.Syscall6
+         0     0% 25.55%      2.48s 21.93%  internal/poll.ignoringEINTRIO (inline)
+         0     0% 25.55%      2.48s 21.93%  syscall.Syscall
+         0     0% 25.55%      2.48s 21.93%  syscall.Write (inline)
+         0     0% 25.55%      2.48s 21.93%  syscall.write
+         0     0% 25.55%      2.47s 21.84%  syscall.RawSyscall6
+         0     0% 25.55%      2.31s 20.42%  paqet/internal/socket.(*PacketConn).ReadFrom
+     0.01s 0.088% 25.64%      2.31s 20.42%  paqet/internal/socket.(*RecvHandle).Read
+     0.25s  2.21% 27.85%      2.09s 18.48%  crypto/internal/fips140/aes.(*Block).Encrypt
+     0.01s 0.088% 27.94%      1.89s 16.71%  github.com/gopacket/gopacket/pcap.(*Handle).ZeroCopyReadPacketData
+     0.02s  0.18% 28.12%      1.88s 16.62%  github.com/gopacket/gopacket/pcap.(*Handle).getNextBufPtrLocked
+     1.72s 15.21% 43.32%      1.86s 16.45%  runtime.cgocall
+     0.16s  1.41% 44.74%      1.72s 15.21%  crypto/internal/fips140/aes.encryptBlock
+     1.56s 13.79% 58.53%      1.56s 13.79%  crypto/internal/fips140/aes.encryptBlockAsm
+     0.05s  0.44% 58.97%      1.35s 11.94%  github.com/xtaci/kcp-go/v5.(*UDPSession).kcpInput
+         0     0% 58.97%         1s  8.84%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket (inline)
+         0     0% 58.97%         1s  8.84%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket.func1 (inline)
+=== down1g srv top (cum)
+File: paqet-new
+Build ID: 2e2bb10ce18654c5238bb8e28d6e92b83d94deca
+Type: cpu
+Time: 2026-12-09 06:00:26 UTC
+Duration: 20s, Total samples = 14.46s (72.30%)
+Showing nodes accounting for 9.19s, 63.55% of 14.46s total
+Dropped 174 nodes (cum <= 0.07s)
+Showing top 28 nodes out of 97
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     11.04s 76.35%  github.com/xtaci/kcp-go/v5.sendWorker
+     0.08s  0.55%  0.55%     11.01s 76.14%  github.com/xtaci/kcp-go/v5.(*UDPSession).postProcess
+         0     0%  0.55%      7.15s 49.45%  github.com/xtaci/kcp-go/v5.(*UDPSession).sendTx
+     0.06s  0.41%  0.97%      7.10s 49.10%  github.com/xtaci/kcp-go/v5.(*UDPSession).defaultTx
+         0     0%  0.97%      7.10s 49.10%  github.com/xtaci/kcp-go/v5.(*UDPSession).tx
+     0.01s 0.069%  1.04%      7.04s 48.69%  paqet/internal/socket.(*PacketConn).WriteTo
+     0.03s  0.21%  1.24%      7.03s 48.62%  paqet/internal/socket.(*SendHandle).Write
+     5.94s 41.08% 42.32%      6.03s 41.70%  runtime.cgocall
+     0.01s 0.069% 42.39%      5.88s 40.66%  paqet/internal/socket.writeBackpressure
+     0.02s  0.14% 42.53%      5.87s 40.59%  paqet/internal/socket.(*SendHandle).Write.func2
+         0     0% 42.53%      5.82s 40.25%  github.com/gopacket/gopacket/pcap.(*Handle).WritePacketData (inline)
+         0     0% 42.53%      5.82s 40.25%  github.com/gopacket/gopacket/pcap.(*Handle).pcapSendpacket
+     0.03s  0.21% 42.74%      5.82s 40.25%  github.com/gopacket/gopacket/pcap.(*Handle).pcapSendpacket.func1 (inline)
+     0.03s  0.21% 42.95%      5.78s 39.97%  github.com/gopacket/gopacket/pcap._Cfunc_pcap_sendpacket
+     0.03s  0.21% 43.15%      3.45s 23.86%  github.com/xtaci/kcp-go/v5.(*blockCrypt).Encrypt
+     0.01s 0.069% 43.22%      3.42s 23.65%  github.com/xtaci/kcp-go/v5.encrypt
+     0.12s  0.83% 44.05%      3.41s 23.58%  github.com/xtaci/kcp-go/v5.encrypt16
+     0.24s  1.66% 45.71%      2.89s 19.99%  crypto/internal/fips140/aes.(*Block).Encrypt
+     0.20s  1.38% 47.10%      2.56s 17.70%  crypto/internal/fips140/aes.encryptBlock
+     2.35s 16.25% 63.35%      2.35s 16.25%  crypto/internal/fips140/aes.encryptBlockAsm
+         0     0% 63.35%      1.29s  8.92%  paqet/internal/pkg/buffer.CopyT
+         0     0% 63.35%      1.29s  8.92%  paqet/internal/server.(*Server).handleTCP.func3
+         0     0% 63.35%      1.20s  8.30%  net.(*conn).Read
+     0.01s 0.069% 63.42%      1.20s  8.30%  net.(*netFD).Read
+     0.01s 0.069% 63.49%      1.19s  8.23%  internal/poll.(*FD).Read
+         0     0% 63.49%      1.16s  8.02%  internal/poll.ignoringEINTRIO (inline)
+         0     0% 63.49%      1.16s  8.02%  syscall.Read (inline)
+     0.01s 0.069% 63.55%      1.16s  8.02%  syscall.Syscall

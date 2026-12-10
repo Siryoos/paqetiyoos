@@ -8,8 +8,8 @@ import (
 	"paqet/internal/pkg/buffer"
 )
 
-func (s *Server) handleConnect(ctx context.Context, conn net.Conn, req *request) {
-	strm, err := s.client.TCP(ctx, req.address())
+func (s *Server) handleConnect(ctx context.Context, conn net.Conn, req *request, exit string) {
+	strm, err := s.client.TCPVia(ctx, req.address(), exit)
 	if err != nil {
 		flog.Errorf("SOCKS5 failed to establish TCP stream for %s -> %s: %v", conn.RemoteAddr(), req.address(), err)
 		s.write(conn, repFailure)

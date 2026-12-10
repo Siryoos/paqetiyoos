@@ -1,0 +1,7 @@
+[
+ {
+  "test": "deny_private refuses RFC1918 target through exit",
+  "ok": true,
+  "detail": ""
+ }
+]
