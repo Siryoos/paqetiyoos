@@ -45,7 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: trufflesecurity/trufflehog@v3
+      # Pin a real release tag: there is no `v3` tag in the action repo, so the
+      # floating major reference failed to resolve on every run.
+      - uses: trufflesecurity/trufflehog@v3.100.1
         with:
           path: .
           exclude_repo: true
