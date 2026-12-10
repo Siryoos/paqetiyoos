@@ -5,8 +5,8 @@ Source: `macos/` (SwiftUI app, Go root helper, build/install scripts). Built on 
 
 ## What it is
 
-A native SwiftUI desktop app (window + menu bar item) that connects this Mac to a Paqetiyoos server, routes international TCP through
-it, sends Iranian traffic direct, and shows live health. The MacBook-to-server transport is always Paqetiyoos (KCP over raw TCP).
+A native SwiftUI desktop app (window + menu bar item) that connects this Mac to a Paqetiyoos server, routes traffic according to a
+selected privacy mode, and shows live health. The MacBook-to-server transport is always Paqetiyoos (KCP over raw TCP).
 
 ```mermaid
 flowchart LR
@@ -44,6 +44,24 @@ run, see "Not yet verified"). Lifecycle: started/stopped by the helper only; kil
 Iranian rule sets: `Chocolate4U/Iran-sing-box-rules` (`geoip-ir.srs`, `geosite-ir.srs`, GPL-3.0, updated 2026-12-08 when pinned); the app
 downloads updates, checks the `SRS` header and size, then swaps atomically; the last good copy is kept. Hashes are recorded.
 Build inputs are pinned by sha256 in `macos/THIRD_PARTY.lock`: a changed upstream rule set fails the build until it is reviewed and the pin is bumped.
+
+## Privacy modes
+
+Three modes are available from the GUI and enforced by the helper:
+
+| Mode | Iran split | Kill switch | DNS path | UDP/QUIC | IPv6 | Existing connections on exit change |
+|---|---|---|---|---|---|---|
+| **Smart Routing** | on | on | Iranian direct; international via tunnel | rejected | rejected | new exit only (open streams keep old exit) |
+| **Strict Privacy** | off | on | all via tunnel (protected) | rejected | rejected | **reset** so new connections use the new exit identity |
+| **Lockdown** | off | on | all via tunnel (protected) | rejected | rejected | **reset**; kill switch enforced independently of the helper |
+
+**Smart Routing** is designed for daily use on Iranian networks. Iranian domains and IP ranges use the local Iranian ISP; international TCP traffic uses Paqetiyoos and the selected DE1 exit. Explicitly authorized local networks and administrative destinations remain accessible. Direct-routing exceptions are intentional and are not classified as leaks.
+
+**Strict Privacy** disables Iran split tunneling, routes supported internet traffic through Paqetiyoos, routes DNS through the protected path, and blocks unsupported IPv6, UDP and QUIC traffic. It resets existing external connections when switching exits so new connections use the selected network identity.
+
+**Lockdown** adds independently enforced fail-closed protection: the kill switch survives helper, GUI and transport crashes, and protection is restored on startup, sleep/wake, network change, server failure and reconnection. Only an explicit user action disables it. An emergency recovery procedure (helper uninstall via `install-helper.sh uninstall`, which restores networking as before) is documented in "Lifecycle".
+
+A VPN cannot eliminate browser fingerprinting, cookies, account identifiers, device identifiers, timezone, locale, or application-level tracking. These limitations are documented in the privacy threat model (`docs/SECURITY.md` and `CHANGELOG.md`).
 
 ## Routing policy (first match wins; `macos/helper/singbox.go`)
 

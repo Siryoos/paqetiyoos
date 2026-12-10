@@ -248,9 +248,44 @@ func TestRecoverKillsOnlyRecordedProcs(t *testing.T) {
 	other := execSleep(t)
 	defer other.Process.Kill()
 	saveState(pfState{Token: "9", Procs: []procRec{{"engine", other.Process.Pid, "/usr/bin/not/ours"}}})
-	recoverState()
+	recoverState(false)
 	if syscall.Kill(other.Process.Pid, 0) != nil {
 		t.Fatal("recovery killed a process that is not ours")
+	}
+}
+
+// recoverState(true) must preserve the pf anchor and token so a Lockdown
+// connection is never left unprotected while the helper restarts.
+func TestRecoverPreservesPFWhenKeepPF(t *testing.T) {
+	env := setupFake(t)
+	// Simulate an active Lockdown connection: PF anchor loaded with a token.
+	saveState(pfState{Token: "7", Procs: nil})
+	env.mu.Lock()
+	env.anchor = true
+	env.tokens["7"] = true
+	env.mu.Unlock()
+
+	clearsBefore := env.clears
+	recoverState(true) // keep PF
+
+	env.mu.Lock()
+	clearsAfter := env.clears
+	anchorStill := env.anchor
+	tokensStill := len(env.tokens)
+	env.mu.Unlock()
+
+	if clearsAfter != clearsBefore {
+		t.Fatalf("recoverState(true) cleared PF (clears %d -> %d)", clearsBefore, clearsAfter)
+	}
+	if !anchorStill {
+		t.Fatal("recoverState(true) dropped the anchor")
+	}
+	if tokensStill == 0 {
+		t.Fatal("recoverState(true) released the token")
+	}
+	// State file must still be removed.
+	if _, err := os.Stat(stateFile); err == nil {
+		t.Error("state file must be removed after recovery")
 	}
 }
 

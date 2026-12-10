@@ -15,6 +15,7 @@ struct EngineJ: Decodable {
 }
 
 struct Settings: Codable, Equatable {
+    var mode = "smart"          // smart | strict | lockdown
     var iranSplit = true
     var killSwitch = true
     var autoReconnect = true
@@ -25,6 +26,7 @@ struct Settings: Codable, Equatable {
     init() {}
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
+        mode = try c.decodeIfPresent(String.self, forKey: .mode) ?? "smart"
         iranSplit = try c.decodeIfPresent(Bool.self, forKey: .iranSplit) ?? true
         killSwitch = try c.decodeIfPresent(Bool.self, forKey: .killSwitch) ?? true
         autoReconnect = try c.decodeIfPresent(Bool.self, forKey: .autoReconnect) ?? true
@@ -33,7 +35,42 @@ struct Settings: Codable, Equatable {
         internationalDns = try c.decodeIfPresent(String.self, forKey: .internationalDns) ?? "1.1.1.1"
         alwaysDirect = try c.decodeIfPresent([String].self, forKey: .alwaysDirect) ?? []
     }
-    enum K: String, CodingKey { case iranSplit, killSwitch, autoReconnect, connectOnStart, domesticDns, internationalDns, alwaysDirect }
+    enum K: String, CodingKey { case mode, iranSplit, killSwitch, autoReconnect, connectOnStart, domesticDns, internationalDns, alwaysDirect }
+}
+
+// modePolicy returns the effective toggles for a privacy mode, mirroring the
+// helper's modePolicy so the GUI and helper stay in sync.
+func modePolicy(_ m: String) -> (iranSplit: Bool, killSwitch: Bool, autoReconnect: Bool) {
+    switch m {
+    case "strict", "lockdown":
+        return (false, true, true)
+    case "smart":
+        return (true, true, true)
+    default:
+        return (true, true, true)
+    }
+}
+
+func modeDisplayName(_ m: String) -> String {
+    switch m {
+    case "smart": return "Smart Routing"
+    case "strict": return "Strict Privacy"
+    case "lockdown": return "Lockdown"
+    default: return m
+    }
+}
+
+func modeDescription(_ m: String) -> String {
+    switch m {
+    case "smart":
+        return "Daily use on Iranian networks. Iranian sites and IPs go direct via your local ISP; international traffic uses the tunnel."
+    case "strict":
+        return "Maximum network privacy. Iran split tunneling is off; all supported traffic uses the tunnel; existing connections reset on exit change."
+    case "lockdown":
+        return "Strict privacy plus fail-closed protection that survives helper, GUI and transport crashes. Only an explicit action disables it."
+    default:
+        return ""
+    }
 }
 
 struct Profile: Codable, Equatable {

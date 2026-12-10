@@ -108,6 +108,12 @@ func (s *Supervisor) handler() http.Handler {
 			errOut(w, 400, fmt.Errorf("bad exit tag"))
 			return
 		}
+		// Strict Privacy resets existing connections on exit change so new
+		// connections use the selected network identity. The GUI may still
+		// request reset explicitly in any mode.
+		if st := loadSettings(); st.Mode == ModeStrict {
+			in.Reset = true
+		}
 		var out json.RawMessage
 		if err := postJSON(s.ec, "/v1/exit", in, &out); err != nil {
 			errOut(w, 400, err)
@@ -236,6 +242,19 @@ func (s *Supervisor) snapshot() map[string]any {
 	s.mu.Lock()
 	idle, en := s.state == "disconnected", s.engine
 	s.mu.Unlock()
+
+	// In Strict Privacy and Lockdown, never expose the real underlying public
+	// IP through diagnostics unless a tunnel-protected probe actually
+	// observed an exit identity. A stale probe from a previous direct
+	// connection would be a leak of the underlying identity.
+	if (st.Mode == ModeStrict || st.Mode == ModeLockdown) && s.state != "connected" {
+		if pr, ok := m["probe"].(Probe); ok && pr.IP != "" {
+			pr.IP = ""
+			pr.Country = ""
+			pr.Error = "not observed through the tunnel in this mode"
+			m["probe"] = pr
+		}
+	}
 	if v := otherVPN(); v != "" && idle {
 		m["other_vpn"] = v
 	}
@@ -411,7 +430,7 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-recover" { // used by the installer: undo anything left behind
-		recoverState()
+		recoverState(false) // installer always clears PF; networking is restored
 		return
 	}
 	if os.Geteuid() != 0 && os.Getenv("PAQETIYOOS_TEST_ROOT") == "" {
@@ -422,9 +441,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "-uid <installing user> is required")
 		os.Exit(1)
 	}
-	recoverState()
+	// Load settings before recovering state so a Lockdown helper keeps its
+	// kill-switch anchor across a crash instead of briefly opening a leak.
+	st := loadSettings()
+	recoverState(lockdownIndependent(st.Mode) && loadWant())
 	s := newSupervisor()
-	s.logf("info", "helper %s starting", version)
+	s.logf("info", "helper %s starting (mode=%s)", version, st.Mode)
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
@@ -434,7 +456,7 @@ func main() {
 		os.Remove(sock)
 		os.Exit(0)
 	}()
-	if st := loadSettings(); st.ConnectOnStart || loadWant() {
+	if st.ConnectOnStart || loadWant() {
 		if _, err := loadProfile(); err == nil {
 			s.Connect()
 		}

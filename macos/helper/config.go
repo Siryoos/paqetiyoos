@@ -49,8 +49,33 @@ type Profile struct {
 	MTU       int    `json:"mtu,omitempty"`
 }
 
+// Mode is one of three documented, testable networking policies.
+//
+//   - "smart":    daily use on Iranian networks. Iranian domains/IPs go direct
+//     via the local ISP; international TCP uses the tunnel. Direct
+//     exceptions are intentional and authorized.
+//   - "strict":   maximum network privacy. Iran split tunneling is disabled;
+//     all supported traffic uses the tunnel; DNS is protected;
+//     UDP/QUIC and IPv6 are blocked where they cannot be safely
+//     transported; existing external connections are reset on exit
+//     changes so new connections use the selected network identity.
+//   - "lockdown": strict plus independently enforced fail-closed protection:
+//     the kill switch survives helper, GUI and transport crashes;
+//     protection is restored on startup, sleep/wake and reconnect;
+//     only an explicit user action disables it.
+type Mode string
+
+const (
+	ModeSmart    Mode = "smart"
+	ModeStrict   Mode = "strict"
+	ModeLockdown Mode = "lockdown"
+)
+
+var validModes = map[Mode]bool{ModeSmart: true, ModeStrict: true, ModeLockdown: true}
+
 // Settings are the user-controlled switches shown in the GUI.
 type Settings struct {
+	Mode             Mode     `json:"mode"` // smart | strict | lockdown
 	IranSplit        bool     `json:"iran_split"`
 	KillSwitch       bool     `json:"kill_switch"`
 	AutoReconnect    bool     `json:"auto_reconnect"`
@@ -64,6 +89,24 @@ func defaultSettings() Settings {
 	return Settings{IranSplit: true, KillSwitch: true, AutoReconnect: true,
 		InternationalDNS: "1.1.1.1"}
 }
+
+// modePolicy returns the effective toggles for a mode. An empty mode means
+// "no mode selected yet": existing per-toggle values are preserved and no
+// override is applied. The GUI always selects an explicit mode.
+func modePolicy(m Mode) (iranSplit, killSwitch, autoReconnect bool) {
+	switch m {
+	case ModeStrict, ModeLockdown:
+		return false, true, true
+	case ModeSmart:
+		return true, true, true
+	default:
+		return true, true, true
+	}
+}
+
+// lockdownIndependent reports whether the mode requires the kill switch to be
+// enforced independently of the helper process (surviving helper crashes).
+func lockdownIndependent(m Mode) bool { return m == ModeLockdown }
 
 var (
 	cfgMu   sync.Mutex
@@ -110,6 +153,15 @@ func loadSettings() Settings {
 	s := defaultSettings()
 	if err := readJSON("settings.json", &s); err != nil {
 		return defaultSettings()
+	}
+	// The mode is the source of truth. Derive the toggles from it so a saved
+	// strict/lockdown configuration always enforces its policy regardless of
+	// what individual toggles may have been set to before the mode existed.
+	if s.Mode != "" {
+		iranSplit, killSwitch, autoReconnect := modePolicy(s.Mode)
+		s.IranSplit = iranSplit
+		s.KillSwitch = killSwitch
+		s.AutoReconnect = autoReconnect
 	}
 	return s
 }
@@ -173,6 +225,9 @@ func (p *Profile) validate() error {
 }
 
 func (s *Settings) validate() error {
+	if s.Mode != "" && !validModes[s.Mode] {
+		return fmt.Errorf("invalid mode %q: must be smart, strict or lockdown", s.Mode)
+	}
 	if len(s.DomesticDNS) > 8 {
 		return fmt.Errorf("at most 8 domestic resolvers")
 	}

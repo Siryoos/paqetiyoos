@@ -77,10 +77,14 @@ func killRecorded(r procRec) {
 	}
 }
 
-// recoverState removes what a previous helper left behind: the pf anchor and
-// enable reference, and the recorded child processes. Used at helper start and
-// by the installer (-recover).
-func recoverState() {
+// recoverState removes what a previous helper left behind: the recorded child
+// processes, and (unless keepPF is true) the pf anchor and enable reference.
+// Used at helper start and by the installer (-recover).
+//
+// keepPF=true preserves the kill-switch anchor across a helper crash so a
+// Lockdown connection is never left unprotected while the helper restarts. The
+// installer always passes keepPF=false so uninstall fully restores networking.
+func recoverState(keepPF bool) {
 	var st pfState
 	if b, err := os.ReadFile(stateFile); err == nil {
 		json.Unmarshal(b, &st)
@@ -88,7 +92,9 @@ func recoverState() {
 	for _, r := range st.Procs {
 		killRecorded(r)
 	}
-	pfClear(st.Token) // always clears our anchor; releases the token when known
+	if !keepPF {
+		pfClear(st.Token) // always clears our anchor; releases the token when known
+	}
 	os.Remove(stateFile)
 	os.Remove(stateFile + ".tmp")
 }

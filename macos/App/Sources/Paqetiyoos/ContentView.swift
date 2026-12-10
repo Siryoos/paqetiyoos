@@ -64,17 +64,42 @@ struct Metric: View {
 
 struct OverviewView: View {
     @EnvironmentObject var m: AppModel
-    var color: Color {
-        switch m.state { case "connected": return .green; case "connecting", "reconnecting", "waiting": return .orange; default: return .gray }
+    var protectionColor: Color {
+        switch m.state {
+        case "connected":
+            // Green only when the exit was observed through the tunnel.
+            if m.st?.probe?.ip != nil && !(m.st?.probe?.ip?.isEmpty ?? true) { return .green }
+            return .orange
+        case "connecting", "reconnecting": return .orange
+        case "no-internet", "waiting": return .orange
+        default: return .gray
+        }
+    }
+    var protectionLabel: String {
+        switch m.state {
+        case "connected":
+            if m.st?.probe?.ip != nil && !(m.st?.probe?.ip?.isEmpty ?? true) { return "Protected" }
+            return "Connected (exit not yet verified)"
+        case "connecting": return "Connecting"
+        case "reconnecting": return "Reconnecting"
+        case "no-internet": return "Degraded (tunnel up, exit unreachable)"
+        case "waiting": return "Degraded (no network route)"
+        case "disconnecting": return "Disconnecting"
+        default: return "Disconnected"
+        }
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    Circle().fill(color).frame(width: 18, height: 18)
+                    Circle().fill(protectionColor).frame(width: 18, height: 18)
                     VStack(alignment: .leading) {
-                        Text(m.state.capitalized).font(.title.bold())
-                        Text(m.st?.detail ?? "").font(.callout).foregroundColor(.secondary).lineLimit(2)
+                        Text(protectionLabel).font(.title.bold())
+                        if let mode = m.st?.settings.mode {
+                            Text("\(modeDisplayName(mode)) · \(m.st?.detail ?? "")").font(.callout).foregroundColor(.secondary).lineLimit(2)
+                        } else {
+                            Text(m.st?.detail ?? "").font(.callout).foregroundColor(.secondary).lineLimit(2)
+                        }
                     }
                     Spacer()
                     Button(m.active ? "Disconnect" : "Connect") { m.toggle() }
@@ -162,13 +187,35 @@ struct SettingsView: View {
                 Picker("Cipher", selection: $f.p.block) { ForEach(["aes-128-gcm", "aes", "aes-128"], id: \.self) { Text($0) } }
                 Stepper("Local raw-TCP port: \(f.p.localPort)", value: $f.p.localPort, in: 1024...65535)
             }
-            Section("Routing") {
+            Section("Privacy mode") {
+                Picker("Mode", selection: $f.s.mode) {
+                    Text("Smart Routing").tag("smart")
+                    Text("Strict Privacy").tag("strict")
+                    Text("Lockdown").tag("lockdown")
+                }
+                .pickerStyle(.segmented)
+                Text(modeDescription(f.s.mode)).font(.caption).foregroundColor(.secondary)
+                let (ip, ks, ar) = modePolicy(f.s.mode)
                 Toggle("Iran split tunneling (Iranian domains and IP ranges go direct)", isOn: $f.s.iranSplit)
+                    .disabled(!ip || f.s.mode == "lockdown")
                 Toggle("International kill switch (block non-tunnel traffic if the tunnel drops)", isOn: $f.s.killSwitch)
+                    .disabled(!ks || f.s.mode == "lockdown")
                 Toggle("Automatic reconnection and network-change recovery", isOn: $f.s.autoReconnect)
+                    .disabled(!ar || f.s.mode == "lockdown")
+                if f.s.mode == "lockdown" {
+                    Text("Lockdown keeps the kill switch enforced even if the helper, GUI or transport crashes. Disable only from this screen.").font(.caption).foregroundColor(.orange)
+                }
+            }
+            Section("Routing") {
                 Toggle("Connect automatically when the helper starts", isOn: $f.s.connectOnStart)
                 Toggle("Disconnect when quitting the app", isOn: $disconnectOnQuit)
                 Toggle("Start Paqetiyoos at login", isOn: Binding(get: { m.launchAtLogin }, set: { m.setLaunchAtLogin($0) }))
+            }
+            .onChange(of: f.s.mode) { newMode in
+                let (ip, ks, ar) = modePolicy(newMode)
+                f.s.iranSplit = ip
+                f.s.killSwitch = ks
+                f.s.autoReconnect = ar
             }
             Section("DNS (split)") {
                 TextField("Domestic resolvers (comma-separated IPs; empty = ISP/DHCP resolvers)", text: $f.domestic)

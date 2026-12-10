@@ -39,6 +39,17 @@ jobs:
           curl -sSL https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz | tar xz
           ./prometheus-2.55.1.linux-amd64/promtool check rules deploy/prometheus/paqet-alerts.yml
 
+  secrets:
+    # Scan for credentials, keys and other secrets that must never be committed.
+    # The Paqetiyoos repo is public; this gate prevents accidental disclosure.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: trufflesecurity/trufflehog@v3
+        with:
+          path: .
+          exclude_repo: true
+
   build:
     runs-on: ubuntu-latest
     steps:
