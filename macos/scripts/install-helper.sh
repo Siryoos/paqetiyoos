@@ -63,6 +63,24 @@ check_payload() {
   for f in geoip-ir.srs geosite-ir.srs; do [ -f "$res/rules/$f" ] && [ ! -L "$res/rules/$f" ] || { echo "missing $res/rules/$f"; exit 3; }; done
 }
 
+# When the payload is Developer ID signed, verify the signature chain and that
+# every executable shares the app's Team ID before installing any of them as
+# root. An ad-hoc payload has no identity to verify and keeps the ownership +
+# checksum checks above (clearly not a distribution-grade trust anchor).
+verify_signatures() {
+  local appbin="$res/../MacOS/Paqetiyoos" team t
+  [ -f "$appbin" ] || return 0
+  team=$(codesign -d --verbose=4 "$appbin" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+  case "$team" in ''|'not set') return 0;; esac
+  codesign --verify --strict "$appbin" || { echo "invalid app signature"; exit 3; }
+  for f in paqetiyoos sing-box paqetiyoos-helper; do
+    codesign --verify --strict "$res/bin/$f" || { echo "invalid signature on $f"; exit 3; }
+    t=$(codesign -d --verbose=4 "$res/bin/$f" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+    [ "$t" = "$team" ] || { echo "Team ID mismatch on $f ($t != $team)"; exit 3; }
+  done
+  echo "signatures verified (Team ID $team)"
+}
+
 case "$verb" in
 install)
   case "$uid" in ''|*[!0-9]*) echo "refusing non-numeric uid"; exit 2;; esac
@@ -70,6 +88,7 @@ install)
   check_payload
   # the bundled binaries must match the checksums the build recorded
   ( cd "$res/bin" && shasum -a 256 -c SHA256SUMS >/dev/null ) || { echo "bundled binaries do not match SHA256SUMS"; exit 3; }
+  verify_signatures
   stop
   ensure_group
   safe_dir "$BIN" 755; safe_dir "$SUP" 700; safe_dir "$SUP/rules" 755
