@@ -2,6 +2,21 @@
 
 ## Unreleased — dev/transport-upgrade (personal canary build)
 
+### 1.0.0 (macOS product) / v1.2.0 (transport engine)
+- macOS app and helper version 1.0.0 (build number = git commit count); engine versioned independently as v1.2.0.
+- Stable `com.paqetiyoos.app` bundle identifier, hardened-runtime signing pipeline (`CODESIGN_IDENTITY`), minimal
+  (empty) entitlements, and `macos/scripts/notarize-dmg.sh` for DMG + notarytool + stapling + Gatekeeper checks.
+  Distribution is still ad-hoc on this Mac: there is no Apple Developer ID identity.
+- The privileged installer verifies a Developer ID payload's Team ID across every bundled executable before
+  installing it as root.
+- DE1 canary now exposes the complete verified exit inventory (19 exits: direct, WARP, dedicated Psiphon, 13
+  packet-tunnel regions, and a health-aware `auto` group). The GUI lists them dynamically and annotates exits that
+  share one verified public IP.
+- CI: pinned the TruffleHog action to a real release tag (the `v3` floating tag does not exist, so the secrets gate
+  failed to resolve on every run).
+- Build: the pinned Iranian rule sets are reused when the local copy matches `THIRD_PARTY.lock` (reproducible and
+  offline); the stale geoip-ir pin was updated to the actually bundled/upstream hash after decompiling and checking it.
+
 ### Privacy modes (new)
 - Added three documented, GUI-controlled privacy modes: **Smart Routing**, **Strict Privacy**, **Lockdown**.
 - Smart Routing: Iranian domains/IPs direct via local ISP; international TCP through the tunnel; intentional direct-routing exceptions are displayed and not classified as leaks.

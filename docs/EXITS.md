@@ -16,3 +16,17 @@ SOCKS5 `exit_override: true` lets a loopback client pin one connection (`user=ex
 
 Exit-change semantics (tested): a change affects **new** connections only; open connections keep their exit; `reset:true` closes open exit streams so apps reconnect.
 Isolation: state lives in the client process; the server holds no per-client routing state, so changing an exit cannot affect other clients.
+
+## DE1 exit inventory (2026-12-10)
+
+The personal canary on DE1 authorises 19 exits. They are all pre-existing egress paths; the transport is always Paqetiyoos and the choice is per client:
+
+| Kind | Tags |
+|---|---|
+| direct (DE1 host) | `de` |
+| WARP | `warp` (Cloudflare WARP, `warp=on`) |
+| dedicated Psiphon | `us` (:8086), `gb2` (:28321), `gb3` (:28322), `gbw` (:28323, Psiphon over WARP) |
+| packet-tunnel regions | `pk-de pk-fr pk-nl pk-ch pk-at pk-pl pk-ro pk-gb pk-us pk-us2 pk-us3 pk-auto` |
+| health-aware failover | `auto` (never falls back to direct) |
+
+Verified duplicates (same public IP through different paths): `gb2`/`gb3`/`pk-gb` = 77.68.55.27 (GB); `us`/`pk-us` = 216.250.114.177 (US); `pk-auto`/`pk-us3` = 74.208.179.147 (US). The GUI's "Verify every exit" shows the observed IP per exit and annotates these duplicates. Xray VLESS/Shadowsocks listeners on DE1 are customer **ingress**, not exits, and are not exposed.

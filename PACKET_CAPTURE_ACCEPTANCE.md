@@ -355,3 +355,13 @@ tcpdump -r /tmp/paqet-test-<scenario>.pcap -n -tttt | \
 | Engine healthy | PASS | Session state: healthy, RTT 133ms |
 
 **Still needs packet capture (requires sudo tcpdump):** Tests 2-20, especially UDP/QUIC, WebRTC/STUN, crash scenarios, and exit switching.
+
+## Status 2026-12-10
+
+Blocked in the current session, not failed:
+
+- this Mac has no passwordless `sudo`, so `tcpdump` cannot be started non-interactively;
+- another VPN (`utun6`) holds the default route, so the helper deliberately refuses to connect;
+- installing the matching 1.0.0 helper needs the interactive administrator prompt.
+
+When those three are cleared, run the suite as written. Zero unauthorized outbound packets remains the pass criterion; nothing in this document is claimed as passed without a capture.

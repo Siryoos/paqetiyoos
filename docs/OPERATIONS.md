@@ -1,6 +1,6 @@
 # Operations: deploy, canary, rollback, monitoring
 
-Applies to `dev/transport-upgrade`. The lab (`lab/`) is the only environment used for transport benchmarks. Since 2026-12-09 an **isolated personal canary** runs on DE1 (separate unit/user/port 47731/key, loopback-only upstreams, destination denylist, stream cap) for the macOS client: deployment and rollback are in the vpn-infrastructure runbook `docs/runbooks/paqetiyoos-mac-canary.md`. Customer production has not been touched.
+Applies to `dev/transport-upgrade`. The lab (`lab/`) is the only environment used for transport benchmarks. Since 2026-12-09 an **isolated personal canary** runs on DE1 (separate unit/user/port 47731/key, loopback-only upstreams, destination denylist, stream cap) for the macOS client: deployment and rollback are in the vpn-infrastructure runbook `docs/runbooks/paqetiyoos-mac-canary.md`. On 2026-12-10 its authorised exit list was expanded to the full verified DE1 egress inventory (19 exits, `docs/EXITS.md`); no customer unit, route or firewall rule was changed. Customer production has not been touched.
 
 ## Compatibility rules (verified by `lab/interop.sh`, results in `docs/UPGRADE-REPORT.md`)
 - Transport stays KCP over raw TCP frames. No UDP listener or dependency was added.

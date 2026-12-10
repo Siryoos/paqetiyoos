@@ -1,7 +1,9 @@
-# Paqetiyoos for macOS (EXPERIMENTAL personal canary)
+# Paqetiyoos for macOS 1.0.0
 
-Status: **experimental, personal canary only**. Not promoted to customer production. Version `0.1.0-experimental.1`.
+Status: **1.0.0 personal deployment**, shipping the Paqetiyoos **v1.2.0** transport engine. Distribution signing is still **ad-hoc** because this Mac has no Apple Developer ID identity (see "Distribution"); an ad-hoc build is not a distributable artifact.
 Source: `macos/` (SwiftUI app, Go root helper, build/install scripts). Built on Apple Silicon with the Command Line Tools only.
+
+Acceptance: automated tests, the real-pcap exit e2e (22/22) and the first live MacBook→DE1 canary connection passed. The live packet-capture suite (kill switch, DNS hijack, IPv6/UDP reject, crash and sleep/wake scenarios) is **still pending**: it needs an interactive administrator approval (no passwordless sudo in this session) and there is another VPN holding the default route on this Mac. See `PACKET_CAPTURE_ACCEPTANCE.md`.
 
 ## What it is
 
@@ -24,7 +26,7 @@ flowchart LR
   SB -->|"international TCP"| Eng
   SB -->|"Iranian domains/IPs, LAN, always-direct"| ISP["local ISP / LAN"]
   Eng ==>|"KCP over raw TCP (pcap)"| DE1["DE1 Paqetiyoos server (isolated canary)"]
-  DE1 -->|"exit tag"| X["de | gb2 | gb3 | gbw | us | warp | auto"]
+  DE1 -->|"exit tag"| X["19 authorised exits: direct, WARP, Psiphon, 13 packet-tunnel regions, auto"]
   App <-->|"unix socket, owner=user, 0600"| Sup
   Sup --> Eng & SB & PF
 ```
@@ -100,11 +102,34 @@ handed out, captured at connect; or user-chosen IPs). All other names use **DoH 
 ## Install / build
 
 ```bash
-bash macos/scripts/build-app.sh                         # light: Go builds in seconds, Swift ~25 s; writes macos/dist/{Paqetiyoos.app,PROVENANCE.json}
-cp -R macos/dist/Paqetiyoos.app ~/Applications/          # open it, then Settings > Helper > "Install helper…" (administrator prompt)
+bash macos/scripts/build-app.sh                         # APP 1.0.0 / engine v1.2.0; Go builds in seconds, Swift ~25 s
+                                                        # writes macos/dist/{Paqetiyoos.app,PROVENANCE.json}
+ditto macos/dist/Paqetiyoos.app ~/Applications/Paqetiyoos.app
+                                                        # open it, then Settings > Helper > "Install helper…" (administrator prompt)
 ```
-Provenance (checksums of engine, helper, sing-box, app, rule sets, git commit, toolchains) is in `macos/dist/PROVENANCE.json` and copied into
-`vpn-infrastructure/docs/changes/`.
+
+`build-app.sh` builds the engine (VERSION-independent `ENGINE_VERSION`, default `v1.2.0`) and the macOS product
+(`VERSION`, default `1.0.0`) separately; `CFBundleVersion` is the git commit count. Provenance (checksums of engine,
+helper, sing-box, app, rule sets, git commit, toolchains, and whether the build is signed or ad-hoc) is in
+`macos/dist/PROVENANCE.json` and copied into `vpn-infrastructure/docs/changes/`.
+
+## Distribution (signing and notarization)
+
+The build pipeline is complete, but the credentials are not present on this Mac:
+
+- `build-app.sh` signs every nested executable and the app with the hardened runtime and a secure timestamp when
+  `CODESIGN_IDENTITY` is set to a **Developer ID Application** identity; otherwise it ad-hoc signs and records
+  `"signing": "ad-hoc"` in `PROVENANCE.json`.
+- `macos/scripts/notarize-dmg.sh` builds the DMG, notarizes app and DMG with `notarytool`, staples both, and verifies
+  with `codesign`, `spctl` and `stapler`. It refuses to run without a Developer ID signature and notary credentials.
+- Entitlements are deliberately empty (`macos/entitlements/`): the app is not sandboxed and root comes from launchd,
+  not from entitlements.
+- The privileged installer verifies the Team ID of every bundled executable against the app before installing any of
+  them as root when the payload is Developer-ID signed.
+
+**Missing prerequisite (only this):** an Apple Developer Program team and a `Developer ID Application` certificate
+(plus a notarytool keychain profile). Everything else is implemented and tested up to that boundary. Never disable
+Gatekeeper/SIP to work around it.
 
 ## Verified vs not yet verified (be precise)
 
@@ -115,7 +140,7 @@ Verified (automated, reproducible):
 - Engine exit selection end to end over the real pcap transport in the lab (22/22 checks, `docs/bench/2026-12-09/exits-e2e-*.json`).
 - First real MacBook → DE1 canary connection (2026-12-09): utun233 installed, pf anchor loaded, engine and sing-box up, exit probe answered. The installed helper daemon is supervised by launchd; the app icon is generated from `macos/assets/AppIcon-source.png`.
 
-**Not yet verified (needs the administrator prompt on the Mac and the approved DE1 listener):** kill-switch behaviour under a real leak attempt, DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac. A connect is currently refused while another VPN (observed `utun4`) carries the default route; Paqetiyoos deliberately never disconnects other VPNs.
+**Not yet verified (needs the administrator prompt on the Mac and no competing VPN):** kill-switch behaviour under a real leak attempt, DNS hijack and IPv6 reject on the live system, network-change recovery, sing-box RAM/CPU, speeds and latency to DE1, exit IP/country per exit from the Mac. A connect is currently refused while another VPN (observed `utun6` on 2026-12-10) carries the default route; Paqetiyoos deliberately never disconnects other VPNs.
 The app's **Diagnostics > self-test** checks tunnel up, pf anchor, scoped kill switch, exit IP, IPv6 blocked, DNS hijack, and UDP blocked, so these can be proven on first run.
 
 ## Privileged helper trust boundary
