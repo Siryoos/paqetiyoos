@@ -1,0 +1,15 @@
+{{- if and .Values.pdb.enabled .Values.server.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "paqet.serverName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "paqet.serverSelectorLabels" . | nindent 6 }}
+{{- end }}

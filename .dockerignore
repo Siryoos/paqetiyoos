@@ -1,0 +1,9 @@
+.git
+.ignore
+.serena
+.graft
+graft
+macos/dist
+docs/bench
+*.test
+*.out

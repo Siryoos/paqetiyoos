@@ -1,0 +1,46 @@
+# Staging values for the PacketUse namespace (synthetic traffic only).
+# Secrets are created out of band; see README.md in this directory.
+namespaceGuards:
+  enabled: true
+
+image:
+  repository: harbor.aidin-ai.com/library/paqet
+  tag: "1.3.0-rc.1"
+  pullPolicy: IfNotPresent
+
+server:
+  enabled: true
+  replicas: 1
+  logLevel: info
+  # Synthetic staging only: allow dialing an in-cluster labtool sink.
+  # Keep denyPrivate true for any non-synthetic deployment.
+  egress:
+    denyPrivate: false
+    denyCIDRs:
+      - 169.254.169.254/32
+    maxStreams: 64
+  accounts:
+    - id: staging-account-a
+      tokenKey: acct-staging-account-a.token
+      maxStreams: 16
+      maxSessions: 4
+      bandwidthKbps: 0
+      allowedExits: ["direct"]
+
+client:
+  enabled: true
+  replicas: 1
+  account:
+    id: staging-account-a
+    tokenKey: acct-staging-account-a.token
+
+serviceMonitor:
+  enabled: true
+  interval: 30s
+
+networkPolicy:
+  enabled: true
+
+pdb:
+  enabled: true
+  minAvailable: 1
