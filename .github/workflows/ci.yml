@@ -38,6 +38,20 @@ jobs:
         run: |
           curl -sSL https://github.com/prometheus/prometheus/releases/download/v2.55.1/prometheus-2.55.1.linux-amd64.tar.gz | tar xz
           ./prometheus-2.55.1.linux-amd64/promtool check rules deploy/prometheus/paqet-alerts.yml
+      - name: shell syntax
+        run: bash -n deploy/docker/entrypoint.sh deploy/kubernetes/packetuse/create-secrets.sh lab/*.sh
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.0
+      - name: Helm lint and render
+        run: |
+          helm lint deploy/helm/paqet
+          helm lint deploy/helm/paqet -f deploy/kubernetes/packetuse/values-staging.yaml
+          helm template paqet deploy/helm/paqet -n packetuse -f deploy/kubernetes/packetuse/values-staging.yaml > /tmp/paqet-render.yaml
+      - name: kubeconform validation
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary -ignore-missing-schemas /tmp/paqet-render.yaml
 
   secrets:
     # Scan for credentials, keys and other secrets that must never be committed.
