@@ -3,19 +3,18 @@ package server
 import (
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"paqet/internal/accounts"
 	"paqet/internal/conf"
 	"paqet/internal/flog"
 	"paqet/internal/pkg/buffer"
@@ -247,9 +246,34 @@ func autoHint(tag string) *atomic.Int32 {
 	return v.(*atomic.Int32)
 }
 
-// handleTCPX serves a PTCPX stream: validate tag, screen destination, enforce
-// the stream cap, dial through the chosen exit, and pipe.
+// handleTCPX serves a PTCPX stream without a bound connection state (used by
+// tests and legacy callers). The real server always calls handleTCPXState.
 func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Proto) {
+	s.handleTCPXState(ctx, strm, p, nil)
+}
+
+// handleTCPXState serves a PTCPX stream: validate account allow-list and tag,
+// screen destination, enforce account/global stream limits, dial through the
+// chosen exit, and pipe.
+func (s *Server) handleTCPXState(ctx context.Context, strm tnet.Strm, p *protocol.Proto, cs *connState) {
+	mgr := s.accountsMgr()
+	var sess *accounts.Session
+	if cs != nil {
+		sess = cs.session()
+	}
+	if mgr != nil && mgr.Enabled() && mgr.Require() && (sess == nil || !sess.Authenticated()) {
+		mgr.Rejected.Add(1)
+		statEgressRejected.Add(1)
+		s.ack(strm, protocol.AckUnauthorized)
+		return
+	}
+	if sess != nil && !sess.ExitAllowed(p.Tag) {
+		mgr.Rejected.Add(1)
+		statEgressRejected.Add(1)
+		flog.Warnf("stream %d: account %q not allowed exit %q", strm.SID(), sess.AccountID(), p.Tag)
+		s.ack(strm, protocol.AckDenied)
+		return
+	}
 	ex := s.exitByTag(p.Tag)
 	if ex == nil {
 		statEgressRejected.Add(1)
@@ -263,15 +287,12 @@ func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Pro
 		s.ack(strm, protocol.AckDenied)
 		return
 	}
-	if max := int64(s.cfg.Egress.MaxStreams); max > 0 {
-		if streamsOpen.Add(1) > max {
-			streamsOpen.Add(-1)
-			statEgressRejected.Add(1)
-			s.ack(strm, protocol.AckBusy)
-			return
-		}
-		defer streamsOpen.Add(-1)
+	rel, err := s.admitStream(cs)
+	if err != nil {
+		s.ack(strm, ackFor(err))
+		return
 	}
+	defer rel()
 	statStreamsExit.Add(1)
 	conn, err := s.dialVia(ctx, ex, p.Addr)
 	if err != nil {
@@ -317,28 +338,4 @@ func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Pro
 	conn.Close()
 	strm.Close()
 	wg.Wait()
-}
-
-type exitInfo struct {
-	Tag     string `json:"tag"`
-	Label   string `json:"label"`
-	Country string `json:"country"`
-	Kind    string `json:"kind"`
-}
-
-// handleExits answers PEXITS with the authorized exit list. Upstream
-// addresses are never disclosed.
-func (s *Server) handleExits(strm tnet.Strm) {
-	out := struct {
-		Exits []exitInfo `json:"exits"`
-	}{Exits: []exitInfo{}}
-	for _, e := range s.cfg.Exits {
-		out.Exits = append(out.Exits, exitInfo{e.Tag, e.Label, e.Country, e.Kind})
-	}
-	b, _ := json.Marshal(out)
-	r := protocol.Proto{Type: protocol.PEXITL, Body: b}
-	if err := r.Write(strm); err != nil {
-		flog.Errorf("exit list: %v", err)
-	}
-	_ = strconv.Itoa
 }

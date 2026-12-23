@@ -26,6 +26,11 @@ type Conf struct {
 	Egress  Egress  `yaml:"egress"`
 	Exit    string  `yaml:"exit"`
 	Control Control `yaml:"control"`
+	// Accounts implements opt-in per-account authentication and isolation.
+	Accounts Accounts      `yaml:"accounts"`
+	Account  ClientAccount `yaml:"account"`
+	Security Security      `yaml:"security"`
+	Health   Health        `yaml:"health"`
 }
 
 func LoadFromFile(path string) (*Conf, error) {
@@ -73,6 +78,8 @@ func (c *Conf) validate() error {
 	allErrors = append(allErrors, c.Log.validate()...)
 	allErrors = append(allErrors, c.Metrics.validate()...)
 	allErrors = append(allErrors, c.validateExits()...)
+	allErrors = append(allErrors, c.validateAccounts()...)
+	allErrors = append(allErrors, c.validateHealth()...)
 	if c.Role == "client" && len(c.SOCKS5) == 0 && len(c.Forward) == 0 {
 		flog.Warnf("client mode enabled but no SOCKS5 or forward configurations found")
 	}
@@ -92,6 +99,7 @@ func (c *Conf) validate() error {
 
 	allErrors = append(allErrors, c.Network.validate()...)
 	allErrors = append(allErrors, c.Transport.validate()...)
+	allErrors = append(allErrors, c.validateSecurity()...)
 	if c.Role == "server" {
 		allErrors = append(allErrors, c.Listen.validate()...)
 	} else {

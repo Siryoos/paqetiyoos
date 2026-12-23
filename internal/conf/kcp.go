@@ -2,7 +2,9 @@ package conf
 
 import (
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/xtaci/kcp-go/v5"
@@ -30,8 +32,9 @@ type KCP struct {
 	Dshard      int  `yaml:"dshard"`
 	Pshard      int  `yaml:"pshard"`
 
-	Block_ string `yaml:"block"`
-	Key    string `yaml:"key"`
+	Block_  string `yaml:"block"`
+	Key     string `yaml:"key"`
+	KeyFile string `yaml:"key_file"` // read at load; preferred over inline key
 
 	Smuxbuf   int `yaml:"smuxbuf"`
 	Streambuf int `yaml:"streambuf"`
@@ -129,8 +132,22 @@ func (k *KCP) validate() []error {
 	if !slices.Contains(validBlocks, k.Block_) {
 		errors = append(errors, fmt.Errorf("KCP encryption block must be one of: %v", validBlocks))
 	}
+	if k.Key != "" && k.KeyFile != "" {
+		errors = append(errors, fmt.Errorf("set only one of KCP key or key_file"))
+	}
+	if k.KeyFile != "" {
+		b, err := os.ReadFile(k.KeyFile)
+		if err != nil {
+			errors = append(errors, fmt.Errorf("KCP key_file unreadable: %v", err))
+		} else {
+			k.Key = strings.TrimSpace(string(b))
+		}
+	}
 	if !slices.Contains([]string{"none", "null"}, k.Block_) && len(k.Key) == 0 {
 		errors = append(errors, fmt.Errorf("KCP encryption key is required"))
+	}
+	if k.KeyFile != "" && len(k.Key) < 32 && !slices.Contains([]string{"none", "null"}, k.Block_) {
+		errors = append(errors, fmt.Errorf("KCP key_file must contain at least 32 bytes"))
 	}
 	b, err := newBlock(k.Block_, k.Key)
 	if err != nil {

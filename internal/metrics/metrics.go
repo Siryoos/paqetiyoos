@@ -96,21 +96,40 @@ func Render(w *strings.Builder) {
 }
 
 // CheckListen rejects anything but a loopback address.
-func CheckListen(addr string) error {
+func CheckListen(addr string) error { return CheckListenAllow(addr, false) }
+
+// CheckListenAllow validates a listen address; non-loopback is only accepted
+// when allowRemote is explicitly true.
+func CheckListenAllow(addr string, allowRemote bool) error {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return err
 	}
 	ip := net.ParseIP(host)
-	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	if host == "" {
+		if allowRemote {
+			return nil
+		}
+		return fmt.Errorf("metrics listen %q must be a loopback address", addr)
+	}
+	if host != "localhost" && (ip == nil || !ip.IsLoopback()) && !allowRemote {
 		return fmt.Errorf("metrics listen %q must be a loopback address", addr)
 	}
 	return nil
 }
 
 func Serve(ctx context.Context, addr string, withPprof bool) error {
-	if err := CheckListen(addr); err != nil {
+	return ServeWithOptions(ctx, addr, withPprof, false)
+}
+
+// ServeWithOptions starts the Prometheus endpoint. allowRemote must be set
+// explicitly by configuration to bind outside loopback.
+func ServeWithOptions(ctx context.Context, addr string, withPprof, allowRemote bool) error {
+	if err := CheckListenAllow(addr, allowRemote); err != nil {
 		return err
+	}
+	if withPprof && allowRemote {
+		return fmt.Errorf("pprof requires a loopback metrics listener")
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -133,6 +152,42 @@ func Serve(ctx context.Context, addr string, withPprof bool) error {
 		mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
 		mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 	}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go srv.Serve(ln)
+	go func() { <-ctx.Done(); srv.Close() }()
+	return nil
+}
+
+// ServeHealth starts a minimal HTTP probe listener exposing only /livez and
+// /readyz. It carries no metrics, pprof or diagnostic data. ready may be nil
+// (treated as not ready). The listener is closed when ctx is cancelled.
+func ServeHealth(ctx context.Context, addr string, ready func() bool) error {
+	if addr == "" {
+		return nil
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		return fmt.Errorf("health listen %q: %w", addr, err)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/livez", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if ready != nil && ready() {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("ready\n"))
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("not ready\n"))
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)
 	go func() { <-ctx.Done(); srv.Close() }()

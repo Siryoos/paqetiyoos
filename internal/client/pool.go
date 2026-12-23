@@ -136,9 +136,6 @@ func (s *slot) recover(ctx context.Context) {
 			return
 		}
 		conn, err := s.dial()
-		if err == nil && s.post != nil {
-			s.post(conn)
-		}
 		if err == nil {
 			s.mu.Lock()
 			s.conn = conn

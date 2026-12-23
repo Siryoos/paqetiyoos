@@ -114,6 +114,12 @@ func ackText(s byte) string {
 		return "destination denied"
 	case protocol.AckBusy:
 		return "stream limit"
+	case protocol.AckUnauthorized:
+		return "authentication required"
+	case protocol.AckDisabled:
+		return "account disabled"
+	case protocol.AckExpired:
+		return "account expired"
 	}
 	return "error"
 }

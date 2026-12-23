@@ -50,3 +50,30 @@ func FuzzRead(f *testing.F) {
 		_ = p.Read(bytes.NewReader(b)) // must not panic
 	})
 }
+
+func TestAuthRoundTrip(t *testing.T) {
+	in := Proto{Type: PAUTH, AccountID: "tenant-a", Token: "sealed-token-value"}
+	var b bytes.Buffer
+	if err := in.Write(&b); err != nil {
+		t.Fatal(err)
+	}
+	var out Proto
+	if err := out.Read(&b); err != nil {
+		t.Fatal(err)
+	}
+	if out.Type != PAUTH || out.AccountID != in.AccountID || out.Token != in.Token {
+		t.Fatalf("roundtrip mismatch: %+v", out)
+	}
+	if err := (&Proto{Type: PAUTH, AccountID: "", Token: "x"}).Write(&bytes.Buffer{}); err == nil {
+		t.Fatal("empty account id must be rejected")
+	}
+	if err := (&Proto{Type: PAUTH, AccountID: "a", Token: string(make([]byte, 256))}).Write(&bytes.Buffer{}); err == nil {
+		t.Fatal("oversized token must be rejected")
+	}
+	// Truncated / mismatched token length.
+	raw := []byte{MAGIC, VERSION, PAUTH, 0, 4, 1, 'a', 5, 'x'}
+	var p Proto
+	if err := p.Read(bytes.NewReader(raw)); err == nil {
+		t.Fatal("bad token length must fail")
+	}
+}

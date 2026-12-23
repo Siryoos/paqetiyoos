@@ -33,15 +33,24 @@ const (
 	// PEXITL whose body is a JSON document (<= maxBodyLen).
 	PEXITS PType = 0x09
 	PEXITL PType = 0x0A
+	// PAUTH authenticates a transport session to a server account. It is sent
+	// as a control stream before any proxy stream; the server answers PACK
+	// (AckOK on success, AckUnauthorized/AckDisabled/AckExpired otherwise).
+	// Opt-in and wire-compatible: servers without accounts ignore it only if
+	// accounts are disabled; legacy clients never send it.
+	PAUTH PType = 0x0B
 )
 
 // PACK status codes for PTCPX.
 const (
-	AckOK         byte = 0
-	AckDialFailed byte = 1
-	AckUnknown    byte = 2
-	AckDenied     byte = 3
-	AckBusy       byte = 4
+	AckOK           byte = 0
+	AckDialFailed   byte = 1
+	AckUnknown      byte = 2
+	AckDenied       byte = 3
+	AckBusy         byte = 4
+	AckUnauthorized byte = 5
+	AckDisabled     byte = 6
+	AckExpired      byte = 7
 )
 
 const (
@@ -73,6 +82,9 @@ type Proto struct {
 	// Tag is the exit tag of a PTCPX; Body is the raw PEXITL document.
 	Tag  string
 	Body []byte
+	// AccountID and Token carry PAUTH credentials. Tokens are never logged.
+	AccountID string
+	Token     string
 }
 
 func encodeTCPF(f conf.TCPF) uint16 {
@@ -138,6 +150,18 @@ func (p *Proto) Write(w io.Writer) error {
 
 	case PEXITL:
 		body = append(body, p.Body...)
+
+	case PAUTH:
+		if len(p.AccountID) == 0 || len(p.AccountID) > 64 {
+			return errors.New("protocol: account id must be 1-64 bytes")
+		}
+		if len(p.Token) > 255 {
+			return errors.New("protocol: account token too long")
+		}
+		body = append(body, byte(len(p.AccountID)))
+		body = append(body, p.AccountID...)
+		body = append(body, byte(len(p.Token)))
+		body = append(body, p.Token...)
 
 	case PTCPX:
 		if p.Addr == nil {
@@ -212,7 +236,7 @@ func (p *Proto) Read(r io.Reader) error {
 		return fmt.Errorf("protocol: unsupported version 0x%02x (want 0x%02x)", hdr[1], VERSION)
 	}
 	p.Type = hdr[2]
-	p.Addr, p.TCPF, p.Status, p.Tag, p.Body = nil, nil, 0, "", nil
+	p.Addr, p.TCPF, p.Status, p.Tag, p.Body, p.AccountID, p.Token = nil, nil, 0, "", nil, "", ""
 
 	n := int(binary.BigEndian.Uint16(hdr[3:]))
 	if n > maxBodyLen {
@@ -232,6 +256,23 @@ func (p *Proto) Read(r io.Reader) error {
 
 	case PEXITL:
 		p.Body = body
+		return nil
+
+	case PAUTH:
+		if len(body) < 2 {
+			return errors.New("protocol: truncated auth body")
+		}
+		il := int(body[0])
+		if il == 0 || il > 64 || 1+il >= len(body) {
+			return fmt.Errorf("protocol: bad account id length %d", il)
+		}
+		p.AccountID = string(body[1 : 1+il])
+		tl := int(body[1+il])
+		rest := body[2+il:]
+		if tl != len(rest) {
+			return fmt.Errorf("protocol: bad token length %d", tl)
+		}
+		p.Token = string(rest)
 		return nil
 
 	case PTCPX:

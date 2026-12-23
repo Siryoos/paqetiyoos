@@ -106,3 +106,22 @@ transport:
 # Optional Prometheus endpoint (loopback only; disabled when empty)
 metrics:
   listen: ""   # e.g. "127.0.0.1:9100"
+
+# ---------------------------------------------------------------------------
+# Strict production profile + account authentication (opt-in).
+# ---------------------------------------------------------------------------
+# security:
+#   strict: true
+# transport:
+#   connect_ack: true
+#   kcp:
+#     block: "aes-128-gcm"
+#     key_file: "/etc/paqet/kcp.key"
+# account:
+#   id: "tenant-a"
+#   token_file: "/etc/paqet/accounts/tenant-a.token"  # or token
+# metrics:
+#   listen: "127.0.0.1:9100"
+#   pprof: false
+# health:
+#   listen: "0.0.0.0:8080"

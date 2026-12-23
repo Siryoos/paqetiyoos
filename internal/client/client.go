@@ -28,6 +28,32 @@ func New(cfg *conf.Conf) (*Client, error) {
 	return c, nil
 }
 
+// Ready reports whether at least one transport session is usable.
+func (c *Client) Ready() bool {
+	if c == nil || c.pool == nil {
+		return false
+	}
+	for _, s := range c.pool.slots {
+		if s.usable() && s.getConn() != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// Close closes all transport sessions.
+func (c *Client) Close() error {
+	if c == nil || c.pool == nil {
+		return nil
+	}
+	for _, s := range c.pool.slots {
+		if cn := s.getConn(); cn != nil {
+			_ = cn.Close()
+		}
+	}
+	return nil
+}
+
 func (c *Client) Start(ctx context.Context) error {
 	for i := range c.cfg.Transport.Conn {
 		tc := &timedConn{cfg: c.cfg}
@@ -36,7 +62,9 @@ func (c *Client) Start(ctx context.Context) error {
 		if err != nil {
 			flog.Errorf("failed to create connection %d: %v", i+1, err)
 			for _, o := range c.pool.slots {
-				o.getConn().Close()
+				if cn := o.getConn(); cn != nil {
+					cn.Close()
+				}
 			}
 			return err
 		}
@@ -67,6 +95,12 @@ func (c *Client) Start(ctx context.Context) error {
 		)
 	}
 	go c.udpPool.ticker(ctx)
+	metrics.Register(metrics.Gauge{Name: "paqet_client_ready", Help: "1 when at least one transport session is usable", Value: func() float64 {
+		if c.Ready() {
+			return 1
+		}
+		return 0
+	}})
 
 	ipv4Addr := "<nil>"
 	ipv6Addr := "<nil>"

@@ -10,6 +10,7 @@ import (
 	"paqet/internal/conf"
 	"paqet/internal/control"
 	"paqet/internal/forward"
+	"paqet/internal/metrics"
 	"paqet/internal/socks"
 )
 
@@ -17,22 +18,27 @@ func startClient(cfg *conf.Conf) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	client, err := client.New(cfg)
+	cl, err := client.New(cfg)
 	if err != nil {
 		log.Fatalf("failed to initialize client: %v", err)
 	}
-	if err := client.Start(ctx); err != nil {
+	if cfg.Health.Listen != "" {
+		if err := metrics.ServeHealth(context.Background(), cfg.Health.Listen, cl.Ready); err != nil {
+			log.Fatalf("failed to start health endpoint: %v", err)
+		}
+	}
+	if err := cl.Start(ctx); err != nil {
 		log.Fatalf("client encountered an error: %v", err)
 	}
 
 	if cfg.Control.Socket != "" {
-		if err := control.Start(ctx, client, cfg.Control); err != nil {
+		if err := control.Start(ctx, cl, cfg.Control); err != nil {
 			log.Fatalf("control socket: %v", err)
 		}
 	}
 
 	for _, ss := range cfg.SOCKS5 {
-		s, err := socks.New(client)
+		s, err := socks.New(cl)
 		if err != nil {
 			log.Fatalf("failed to initialize SOCKS5: %v", err)
 		}
@@ -42,7 +48,7 @@ func startClient(cfg *conf.Conf) {
 	}
 
 	for _, ff := range cfg.Forward {
-		f, err := forward.New(client, ff.Listen.String(), ff.Target)
+		f, err := forward.New(cl, ff.Listen.String(), ff.Target)
 		if err != nil {
 			log.Fatalf("failed to initialize Forward: %v", err)
 		}
@@ -52,5 +58,7 @@ func startClient(cfg *conf.Conf) {
 	}
 
 	<-ctx.Done()
-	log.Printf("shutdown signal received, shutting down...")
+	log.Printf("shutdown signal received, closing sessions...")
+	_ = cl.Close()
+	log.Printf("client stopped")
 }
