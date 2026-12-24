@@ -12,15 +12,17 @@
 #   XPASS  a listed defect no longer shows; fails the run, so that the marker is removed
 # The exit status is non-zero on any FAIL or XPASS. No credential value is ever written to the output.
 set -uo pipefail
+# shellcheck disable=SC2016,SC2034,SC2154 # conditions are passed single-quoted to eval in yes_if, which reads these variables
 D=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lab/cpus.sh
 . "$D/cpus.sh"
 BIN=${BIN:-/opt/bin/paqet-new}
 LABTOOL=${LABTOOL:-/opt/bin/labtool}
 OUT=${OUT:-/results/accounts}
-# Defects recorded in docs/production/PRODUCTION-MISSION.md that this script is known to hit.
-# D1: bandwidth limit applied per connection. D2: allowed_exits ignored on the default (untagged) path.
-KNOWN_DEFECTS=${KNOWN_DEFECTS-"D1 D2"}
+# Defects from docs/production/PRODUCTION-MISSION.md that may show without failing the run. Empty since dev/core fixed
+# D1 (bandwidth limit applied per connection) and D2 (allowed_exits ignored on the untagged path);
+# KNOWN_DEFECTS="D1 D2" describes older binaries.
+KNOWN_DEFECTS=${KNOWN_DEFECTS-}
 RTT_MS=${RTT_MS:-20} LOSS=${LOSS:-0} RATE_MBPS=${RATE_MBPS:-50}
 
 W=/run/lab; K=$W/keys
@@ -121,8 +123,10 @@ if grep -qa server_spki_sha256 "$BIN"; then
   TLS_CLI=$'  tls:\n    enabled: true\n    server_spki_sha256: ["'"$spki"'"]'
 fi
 
-start_server() { # accounts.list YAML; (re)starts the server and waits until THIS process is ready
+start_server() { # accounts.list YAML, or "runtime" for state_dir plus the node API; (re)starts the server and waits until THIS process is ready
   stop_server
+  local accounts=$'  list:\n'"$1" api=""
+  if [ "$1" = runtime ]; then accounts="  state_dir: $W/state"; api="node_api: {listen: \"unix:$W/node.sock\"}"; fi
   SEQ=$((SEQ + 1)); SRV_LOG=$W/srv-$SEQ.log
   cat > "$W/srv.yaml" <<YAML
 role: server
@@ -140,8 +144,8 @@ security: {strict: true}
 accounts:
   enabled: true
   require: true
-  list:
-$1
+$accounts
+$api
 exits:
   - {tag: direct, label: Direct, country: DE, kind: direct}
   - {tag: alt, label: Alt, country: DE, kind: direct}
@@ -210,7 +214,7 @@ expect_refused() { # check-name PACK-status account token-name
   local named=0; grep -q "status $2[^0-9]" "$log" && named=1
   check "$1" "$(yes_if eval '[ "$rc" = 1 ] && [ $named = 1 ] && num_gt "$f1" "$f0"')" "exit=$rc status$2_in_log=$named auth_failures $f0 -> $f1"
 }
-fetch() { ip netns exec cli timeout 120 taskset -c "$CPUS_TOOL" "$LABTOOL" fetch -socks 127.0.0.1:1080 -target 10.9.0.2:7000 "$@" 2>/dev/null | tail -1; }
+fetch() { ip netns exec cli timeout 120 taskset -c "$CPUS_TOOL" "$LABTOOL" fetch -socks "127.0.0.1:${SOCKS:-1080}" -target 10.9.0.2:7000 "$@" 2>/dev/null | tail -1; }
 expect_transfer() { # check-name conns fetch-args...
   local name=$1 n=$2 r; shift 2
   r=$(fetch -conns "$n" -repeat 1 "$@")
@@ -326,8 +330,57 @@ if start_server "$BW" && start_client acct-e e "" 4; then
   check_defect bandwidth_shaped_per_account D1 "$ok" "$sym" "conn=4 sessions=$s limit=0.8 Mbit/s; $r"
 else check bandwidth_shaped_per_account 0 "server or client did not start"; fi
 
+# ---- runtime accounts through the node API, on live sessions
+api() { curl -sS -m 10 --unix-socket "$W/node.sock" -w '\n%{http_code}' -X "$1" "http://node$2" ${3:+-H 'Content-Type: application/json' -d "$3"}; }
+code() { tail -1 <<<"$1"; }
+doc() { head -n -1 <<<"$1"; }
+put() { # id token-name generation extra-json
+  api PUT "/v1/accounts/$1" "{\"generation\":$3,\"token_sha256\":[\"$(tr -d '\n' < "$K/$2.token" | sha256sum | cut -d' ' -f1)\"]${4:+,$4}}"
+}
+usage_of() { doc "$(api GET /v1/usage)" | jq -r --arg id "$1" '.accounts[] | select(.id == $id) | "\(.up) \(.down)"'; }
+if ! grep -qa '/v1/accounts' "$BIN"; then res runtime_accounts SKIP "this binary has no node API"
+elif rm -rf "$W/state" && mkdir -m 700 "$W/state" && start_server runtime; then
+  x=$(put rt-a a 1); y=$(put rt-b b 1)
+  check api_create_accounts "$(yes_if eval '[ "$(code "$x")" = 201 ] && [ "$(code "$y")" = 201 ]')" "PUT rt-a -> $(code "$x"), PUT rt-b -> $(code "$y")"
+  if start_client rt-a a; then
+    client_config "$W/cli3.yaml" rt-b b "" 1 1081 9102 8082
+    ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli3.yaml" >"$W/cli-rt-b.log" 2>&1 &
+    other=$!
+    for _ in $(seq 1 75); do ip netns exec cli bash -c 'exec 3<>/dev/tcp/127.0.0.1/1081' 2>/dev/null && break; sleep 0.2; done
+    # billable bytes are exact: labtool sends a 9-byte request and gets the payload plus a 32-byte digest
+    r=$(fetch -dir down -size 1048576 -conns 1 -repeat 1); sleep 1; u=$(usage_of rt-a)
+    check usage_counts_payload_exactly "$(yes_if eval 'jq_ok "$r" "ok == 1" && [ "$u" = "9 1048608" ]')" "reported up/down: $u, expected 9 1048608"
+    check usage_is_per_account "$(yes_if [ "$(usage_of rt-b)" = "0 0" ])" "rt-b, idle, reports: $(usage_of rt-b)"
+    x=$(put rt-a a 2 '"disabled":true')
+    r=$(fetch -dir down -size 65536 -conns 1 -repeat 1 -timeout 20s)
+    check disable_cuts_live_session "$(yes_if eval '[ "$(code "$x")" = 200 ] && jq_ok "$(doc "$x")" "status == \"disabled\" and active_sessions == 0" && jq_ok "$r" "ok == 0 and bytes == 0 and fail == 1"')" "PUT disabled -> $(code "$x") $(doc "$x"); then $r"
+    r=$(SOCKS=1081 fetch -dir down -size 262144 -conns 1 -repeat 1); v=$(http cli 9102 metric paqet_session_recoveries_total)
+    check disable_leaves_others_alone "$(yes_if eval 'jq_ok "$r" "ok == 1 and fail == 0" && [ "$v" = 0 ]')" "rt-b session recoveries=$v; $r"
+    stop_client; expect_refused runtime_disabled_refused 6 rt-a a
+    x=$(put rt-a a 1); check stale_generation_rejected "$(yes_if [ "$(code "$x")" = 409 ])" "older generation -> $(code "$x")"
+    # quota: the transfer must be cut, later sessions refused, and the overshoot bounded by what was in flight
+    put rt-c c 1 '"quota_total_bytes":1048576' >/dev/null
+    if start_client rt-c c; then
+      r=$(fetch -dir down -size 16777216 -conns 1 -repeat 1 -timeout 30s); sleep 1; u=$(usage_of rt-c)
+      check quota_cuts_transfer "$(yes_if eval 'jq_ok "$r" "ok == 0 and fail == 1" && num_gt "${u#* }" 1000000 && num_gt 6291456 "${u#* }"')" "quota 1048576, reported up/down: $u; $r"
+      stop_client; expect_refused quota_refused 8 rt-c c
+    else check quota_cuts_transfer 0 "client did not start"; fi
+    # a crash may lose unserved usage, never go back below what was served, and never lift a suspension
+    b0=$(usage_of rt-b); e0=$(doc "$(api GET /v1/usage)" | jq -r .epoch)
+    kill -9 "$SRV_PID"; start_server runtime
+    b1=$(usage_of rt-b); e1=$(doc "$(api GET /v1/usage)" | jq -r .epoch)
+    check usage_survives_crash "$(yes_if eval '[ -n "$e0" ] && [ "$e0" = "$e1" ] && num_gt "${b0#* }" 262143 && num_gt "$((${b1#* } + 1))" "${b0#* }"')" "before kill -9: $b0, after: $b1, same epoch: $(yes_if [ "$e0" = "$e1" ])"
+    expect_refused suspension_survives_crash 6 rt-a a
+    t0=$(date +%s); r=""
+    while [ $(($(date +%s) - t0)) -lt 60 ]; do r=$(SOCKS=1081 fetch -dir down -size 262144 -conns 1 -repeat 1 -timeout 10s); jq_ok "$r" "ok == 1" && break; sleep 1; done
+    check client_recovers_after_server_crash "$(yes_if jq_ok "$r" "ok == 1")" "rt-b working $(($(date +%s) - t0)) s after the restart; $r"
+    stop "$other"
+  else check disable_cuts_live_session 0 "client did not start"; fi
+  start_server "$BASE_ACCOUNTS" # the metrics check below reads a server with configured accounts
+else check runtime_accounts 0 "server with state_dir and node_api did not start"; fi
+
 # ---- metrics contract
-body=$(http srv 9101 body /metrics)
+start_client acct-a a >/dev/null; body=$(http srv 9101 body /metrics)
 missing=""
 for m in paqet_server_ready paqet_accounts_configured paqet_accounts_active_sessions paqet_account_auth_success_total \
   paqet_account_auth_failures_total paqet_account_streams_rejected_total paqet_account_bandwidth_limited_total; do
