@@ -9,7 +9,7 @@ import (
 
 func TestRoundTrip(t *testing.T) {
 	cases := []Proto{
-		{Type: PPING}, {Type: PPONG},
+		{Type: PPING}, {Type: PPONG}, {Type: PCLOSE},
 		{Type: PTCP, Addr: &tnet.Addr{Host: "example.com", Port: 443}},
 		{Type: PTCPA, Addr: &tnet.Addr{Host: "10.0.0.1", Port: 80}},
 		{Type: PUDP, Addr: &tnet.Addr{Host: "::1", Port: 53}},

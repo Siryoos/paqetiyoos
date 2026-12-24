@@ -167,3 +167,21 @@ it issues a profile and the client completes it locally.
 address and gateway MAC, writes `client.yaml` plus 0600 secret files, and never
 prints a secret. The profile is a credential: it is delivered once, and the
 platform stores the token only sealed. Third-party VPN clients cannot import it.
+
+## 10. Session slots (`max_sessions`)
+
+KCP has no close signal, so a slot is freed by whichever comes first:
+
+1. **Sign-off.** On clean shutdown the client sends `PCLOSE` (type 0x0C, no
+   body) on a control stream, only on a connection where `PAUTH` succeeded. The
+   server frees the slot, ends the connection's streams and answers PACK 0. The
+   client waits at most 2 s for the answer, then closes; no answer is not an
+   error (older server).
+2. **Takeover.** If the account is at `max_sessions` and a valid token arrives,
+   the server replaces the account's own session that has been silent longest,
+   provided nothing was received from it for 10 s. Live sessions are never
+   evicted: the newcomer gets status 4 and retries.
+3. **Silence.** Both sides close a connection on which no packet arrived for
+   12 s. Keepalives produce traffic every 2 s, so a live peer is never silent
+   that long, even when loss stalls in-order delivery. That stall has its own,
+   longer limit (`smuxktimeout`, 30 s).
