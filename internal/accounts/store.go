@@ -191,12 +191,7 @@ func (s *store) writeFile(name string, b []byte) error {
 	if err := os.Rename(tmp, filepath.Join(s.dir, name)); err != nil {
 		return err
 	}
-	d, err := os.Open(s.dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
+	return syncDir(s.dir)
 }
 
 func (s *store) save(st state) error {
