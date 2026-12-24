@@ -56,13 +56,13 @@ type slowResult struct {
 
 // runSlowLink saturates sessions over slowLink for a minute, in both directions
 // and with several seeds, and sends a small request every second.
-func runSlowLink(t *testing.T, cfg *conf.KCP, seeds int64) []slowResult {
+func runSlowLink(t *testing.T, what string, scfg, ccfg *conf.KCP, seeds int64) []slowResult {
 	const run = 60 * time.Second
 	var wg sync.WaitGroup
 	results := make([]slowResult, 2*seeds)
 	for i := range results {
 		seed, download := int64(i/2), i%2 == 0
-		cli, srv, _ := slowPairCfg(t, 10*seed+2, cfg)
+		cli, srv, _ := slowPairCfg(t, 10*seed+2, scfg, ccfg)
 		from, to := cli, srv
 		if download {
 			from, to = srv, cli
@@ -96,8 +96,8 @@ func runSlowLink(t *testing.T, cfg *conf.KCP, seeds int64) []slowResult {
 	}
 	wg.Wait()
 	for _, r := range results {
-		t.Logf("SLOWLINK adaptive=%v %s: died %v, failed requests %d, slowest request %.1fs, delivery stall %.1fs, packet silence %.1fs, %.0f kbit/s",
-			cfg.AdaptiveSndwnd, r.name, r.died, r.failed, r.slowest.Seconds(), r.stall.Seconds(), r.silence.Seconds(), r.kbit)
+		t.Logf("SLOWLINK %s, %s: died %v, failed requests %d, slowest request %.1fs, delivery stall %.1fs, packet silence %.1fs, %.0f kbit/s",
+			what, r.name, r.died, r.failed, r.slowest.Seconds(), r.stall.Seconds(), r.silence.Seconds(), r.kbit)
 	}
 	return results
 }
@@ -108,21 +108,25 @@ func runSlowLink(t *testing.T, cfg *conf.KCP, seeds int64) []slowResult {
 // through a saturated session, in both directions.
 func TestAdaptiveWindowBoundsQueue(t *testing.T) {
 	t.Parallel()
-	for _, r := range runSlowLink(t, adaptive(slowCfg()), 4) {
+	for _, r := range runSlowLink(t, "adaptive", adaptive(slowCfg()), adaptive(slowCfg()), 4) {
 		if r.died || r.failed > 0 || r.stall > 8*time.Second || r.kbit < 300 {
 			t.Errorf("queue not bounded: %+v", r)
 		}
 	}
 }
 
-// Prints the same measurement for the fixed and the adaptive window in the perf
-// gate job.
+// Prints the same measurement for the default windows, the previous ones (client
+// rcvwnd 512 and sndwnd 128, which also bound the queue) and for the adaptive
+// window. Part of the perf gate job.
 func TestPerfGateSlowLink(t *testing.T) {
 	if os.Getenv("PAQET_PERF_GATE") == "" {
 		t.Skip("set PAQET_PERF_GATE=1")
 	}
-	runSlowLink(t, slowCfg(), 4)
-	runSlowLink(t, adaptive(slowCfg()), 4)
+	runSlowLink(t, "default windows", slowCfg(), slowCfg(), 4)
+	old := slowCfg()
+	old.Rcvwnd, old.Sndwnd = 512, 128
+	runSlowLink(t, "old client windows", slowCfg(), old, 4)
+	runSlowLink(t, "adaptive", adaptive(slowCfg()), adaptive(slowCfg()), 4)
 }
 
 // probe sends a small request over c and waits for the echo.

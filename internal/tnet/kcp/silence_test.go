@@ -29,18 +29,18 @@ func udpAddr(c net.PacketConn) *net.UDPAddr { return c.LocalAddr().(*net.UDPAddr
 // slowPair connects a client and a server over slowLink.
 func slowPair(t *testing.T, seed int64) (cli, srv *Conn, l tnet.Listener) {
 	t.Helper()
-	return slowPairCfg(t, seed, slowCfg())
+	return slowPairCfg(t, seed, slowCfg(), slowCfg())
 }
 
-func slowPairCfg(t *testing.T, seed int64, cfg *conf.KCP) (cli, srv *Conn, l tnet.Listener) {
+func slowPairCfg(t *testing.T, seed int64, scfg, ccfg *conf.KCP) (cli, srv *Conn, l tnet.Listener) {
 	t.Helper()
 	pc := udpSocket(t)
-	l, err := ListenOn(cfg, lab.Wrap(pc, slowLink, seed))
+	l, err := ListenOn(scfg, lab.Wrap(pc, slowLink, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	return slowDial(t, udpAddr(pc), cfg, seed+100), acceptOne(t, l), l
+	return slowDial(t, udpAddr(pc), ccfg, seed+100), acceptOne(t, l), l
 }
 
 // slowDial also opens a stream, so that the server gets to see the session.
