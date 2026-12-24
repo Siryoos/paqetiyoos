@@ -63,9 +63,8 @@ crash recovery and secret-free logs.
 | Deep-buffer slow link (400 ms, 5%, 1 Mbit/s, full queue) | open regression vs master | matrix run 51543732725: master 3/3, previous 0/3, new 1/3. Adaptive window does not reliably bound the upload queue (stalls up to 10.5 s). Kept opt-in and off by default; test records samples |
 | Windows runtime | not tested | cross-compile and vet pass in CI; no Windows host ran the binary |
 | `dev/core` stricter slow-link test | fails | upload stalls 6.6-10.5 s; not merged; the same measurements are recorded in the diagnostic test |
-| Platform backend and UI | implemented, not verified | GitLab runner 61370687 offline; pipeline 3242665102 waiting; no local heavy build allowed |
+| Platform backend and UI | implemented, not verified | private runner offline; pipeline 3242665102 waiting; no local heavy build allowed |
 | Ten-account commercial acceptance | not tested | needs the platform backend and UI pipeline |
-| Homelab SSH | blocked | connection reset during key exchange; no bypass attempted |
 | Release candidate `v1.3.0-rc.2` | dispatched | run 51548772580; macOS hosted runner queued/cancelled earlier |
 | 72-hour soak | PENDING — EXPLICITLY DEFERRED BY OWNER | earlier 9.04 h run is not acceptance |
 

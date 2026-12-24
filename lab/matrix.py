@@ -16,7 +16,7 @@ BUILDS = ["base", "prev", "new"]  # master 625b549, 1.0.0 record 08cb80b, the tr
 # The tree under test with other window settings on both ends. autownd never goes below the configured windows, so with the
 # default windows (1024) a low target changes nothing; the "low floor" variant is the one in which it can act.
 VARIANTS = {"new-wnd128": {"sndwnd": 128, "rcvwnd": 128}, "new-autownd1": {"autownd_mbps": 1},
-            "new-autownd1-lowfloor": {"autownd_mbps": 1, "sndwnd": 32, "rcvwnd": 128}}
+            "new-autownd1-lowfloor": {"autownd_mbps": 1, "sndwnd": 32, "rcvwnd": 128}, "new-adaptive": {"adaptive_sndwnd": True}}
 WINDOW = 1024 * 1300  # default KCP window in payload bytes
 
 
@@ -59,11 +59,14 @@ CELLS = [
     cell("slow-400-5-1-down-200ms", 400, 5, 1, "down", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     cell("slow-400-5-1-up-200ms", 400, 5, 1, "up", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     # Is the deep-queue failure caused by the amount of data one session keeps queued? Same cell, smaller windows.
+    # Run of 2026-12-24 (51610980672), down: 128 segments 4/4, autownd with a low floor 4/4, default window 2/4, master 1/4.
     cell("window-400-5-1-down-deep", 400, 5, 1, "down", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
-         variants=BUILDS + list(VARIANTS)),
+         variants=("new", "new-wnd128", "new-adaptive")),
+    cell("window-400-5-1-up-deep", 400, 5, 1, "up", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
+         variants=("new", "new-wnd128", "new-adaptive")),
     # What the small window costs where the path is good.
-    cell("window-fast-down", 20, 0, 500, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-wnd128")),
-    cell("window-wan-down", 100, 1, 100, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-wnd128")),
+    cell("window-fast-down", 20, 0, 500, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-adaptive")),
+    cell("window-wan-down", 100, 1, 100, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-adaptive")),
 ]
 
 

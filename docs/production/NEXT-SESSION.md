@@ -33,7 +33,7 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
   No tag or GitHub release was created.
 - Lab matrix for `ffdac1d`: run 51547195923, success (smoke set, 15m46s).
 - Lab matrix reference (earlier commit `9bc3565`): run 51543732725, success.
-- vpn-platform pipeline 3242665102 on `feat/paqet-provider`: all jobs pending, runner 61370687 offline.
+- vpn-platform pipeline 3242665102 on `feat/paqet-provider`: all jobs pending, private runner offline.
 
 ## Completed tests (evidence)
 
@@ -53,7 +53,10 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
 
 ## Failed / not tested
 
-- Deep-buffer slow link remains a regression vs master; adaptive window opt-in and off by default.
+- Deep-buffer slow link: matrix run 51610980672 shows the cause is the data one session keeps
+  queued. 128 segments passed 4/4, the default 1024 passed 2/4, master 1/4, 1.0.0 0/4. A fixed 128 costs
+  about 9 times the throughput at 500 Mbit/s and 5 times at 100 ms / 100 Mbit/s, so it cannot be the default.
+  Still open; adaptive window opt-in and off by default.
 - vpn-platform backend, UI, migrations and ten-account acceptance: NOT TESTED (runner offline).
 - Windows runtime: NOT TESTED (cross-compile and vet pass).
 - macOS runtime and signing: NOT TESTED.
@@ -61,17 +64,16 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
 
 ## External blockers
 
-- GitLab runner `homelab-vpn-platform-ci` (61370687) offline; Homelab SSH resets at key exchange.
+- The private runner of the platform repository is offline; details are in that repository.
   No shared runner enabled. Do not weaken SSH/firewall or enable public runners without owner approval.
 - Hosted macOS runner for release candidate is slow/unavailable; job cancelled twice.
-- Owner decisions still needed: dedicated production host sizing, Cloudflare token, DE1 firewall
-  rule for Homelab, pricing policy confirmation, enabling platform CI alternative.
+- Owner decisions still needed: dedicated production host sizing, pricing policy confirmation, enabling platform CI alternative.
 
 ## Next actions
 
 1. Check release-candidate run 51548772580. If macOS still fails, record the artifact manifest
    as incomplete; do not create a stable tag or release.
-2. When Homelab or an authorized private runner is available: run `feat/paqet-provider` pipeline,
+2. When an authorized private runner is available: run `feat/paqet-provider` pipeline,
    fix compile/test failures, then run `feat/paqet-provider-ui`, then the ten-account acceptance.
 3. Investigate the deep-buffer slow-link regression with the matrix `window` set before changing
    defaults.
