@@ -20,6 +20,13 @@ import (
 // reached or the round trip time shows a queue. It then shrinks to what the
 // link carries. The limit is loose on purpose: a queue that is never empty costs
 // no throughput, and a 100 Mbit/s link never builds one this long.
+//
+// A round trip is measured by acknowledgements, not by the clock: it ends when
+// everything sent before its start is acknowledged. Only then does the RTT show
+// what the last change of the window did. The smoothed RTT is no substitute. It
+// still has its old value while the first long queue builds up, and a window
+// that doubled on that schedule reached 1024 segments within 2 s, a queue of
+// more than 20 s at 1 Mbit/s once KCP had sent all of it twice.
 const (
 	sndwndInitial = 128
 	sndwndMin     = 32
@@ -27,13 +34,15 @@ const (
 )
 
 type sndLimiter struct {
-	max  atomic.Int32 // configured size, or what autownd has set
-	sent atomic.Int64 // full-size packets sent to the peer
+	max atomic.Int32 // configured size, or what autownd has set
 
 	wnd       int
 	minRTT    int
 	queued    bool // a queue has been seen: grow carefully from now on
 	idleSince time.Time
+
+	started bool
+	to      uint32 // the round ends when all segments before this one are acknowledged
 }
 
 func newSndLimiter(max int) *sndLimiter {
@@ -42,29 +51,40 @@ func newSndLimiter(max int) *sndLimiter {
 	return l
 }
 
-// next returns the window for the next round, given the smoothed RTT in ms and
-// the packets sent in the last round.
-func (l *sndLimiter) next(rtt, sent int, now time.Time) int {
+// next returns the window to use from now on, given the smoothed RTT in ms, the
+// oldest unacknowledged segment and the next one to be sent.
+func (l *sndLimiter) next(rtt int, una, nxt uint32, now time.Time) int {
 	limit := int(l.max.Load())
+	l.wnd = min(l.wnd, limit)
 	if rtt <= 0 {
 		return l.wnd
 	}
 	if l.minRTT == 0 || rtt < l.minRTT {
 		l.minRTT = rtt
 	}
-	high := 2*l.minRTT + queueSlack
-	used := sent >= l.wnd/2
-	switch {
-	case sent > 0:
-		l.idleSince = time.Time{}
-	case l.idleSince.IsZero():
-		l.idleSince = now
-	case now.Sub(l.idleSince) > 10*time.Second:
-		// The path may have changed; do not start again with a large burst.
-		l.wnd, l.queued = min(l.wnd, sndwndInitial), false
+	if !l.started {
+		l.started, l.to = true, nxt
+		return l.wnd
 	}
+	if nxt == l.to && una == nxt { // nothing sent, nothing outstanding
+		if l.idleSince.IsZero() {
+			l.idleSince = now
+		} else if now.Sub(l.idleSince) > 10*time.Second {
+			// The path may have changed; do not start again with a large burst.
+			l.wnd, l.queued = min(l.wnd, sndwndInitial), false
+		}
+		return l.wnd
+	}
+	l.idleSince = time.Time{}
+	if int32(una-l.to) < 0 {
+		return l.wnd // the round is not over
+	}
+	used := int(nxt-l.to) >= l.wnd/2
+	l.to = nxt
+
+	high := 2*l.minRTT + queueSlack
 	switch {
-	case rtt > high && sent > 0:
+	case rtt > high:
 		l.wnd = max(l.wnd*high/rtt*9/10, l.wnd/2, sndwndMin)
 		l.queued = true
 	case rtt < high*3/4 && used && !l.queued:
@@ -76,23 +96,24 @@ func (l *sndLimiter) next(rtt, sent int, now time.Time) int {
 	return l.wnd
 }
 
-// run applies the window to s once per round trip until done is closed.
+// run applies the window to s until done is closed.
 func (l *sndLimiter) run(s *kcp.UDPSession, done <-chan struct{}) {
 	t := time.NewTimer(100 * time.Millisecond)
 	defer t.Stop()
-	cur, last := l.wnd, l.sent.Load()
+	cur := l.wnd
 	for {
 		select {
 		case <-done:
 			return
 		case now := <-t.C:
-			rtt, total := int(s.GetSRTT()), l.sent.Load()
-			if w := l.next(rtt, int(total-last), now); w != cur {
+			rtt := int(s.GetSRTT())
+			una, nxt := s.SendProgress()
+			if w := l.next(rtt, una, nxt, now); w != cur {
 				cur = w
 				s.SetWindowSize(w, 0)
 			}
-			last = total
-			t.Reset(time.Duration(min(max(rtt, 100), 1000)) * time.Millisecond)
+			// a fraction of the RTT, so that the end of a round is noticed soon
+			t.Reset(time.Duration(min(max(rtt/4, 50), 250)) * time.Millisecond)
 		}
 	}
 }

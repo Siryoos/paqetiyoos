@@ -82,12 +82,7 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 		stopWatch:     sync.OnceFunc(func() { close(done); forget() }),
 	}
 	if limiter != nil {
-		key := peerKey(conn.RemoteAddr())
-		peers.sends.Store(key, limiter)
-		go func() {
-			limiter.run(conn, done)
-			peers.sends.CompareAndDelete(key, limiter)
-		}()
+		go limiter.run(conn, done)
 	}
 	if client {
 		c.PacketConn = peers.PacketConn
