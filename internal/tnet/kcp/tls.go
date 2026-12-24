@@ -23,8 +23,13 @@ var handshakeTimeout = 30 * time.Second
 //
 // A slot can be held for the full handshakeTimeout by a silent peer, and also by
 // the leftover traffic of a session from before a server restart, so the limit
-// leaves room for those. One waiting session costs well under 200 KB.
+// leaves room for those.
 const maxHandshakes = 1024
+
+// handshakeRcvwnd is the receive window, in segments, until the handshake is
+// done. It limits what a peer can make the server buffer before that to about
+// 90 KB; a client's handshake messages fit easily.
+const handshakeRcvwnd = 64
 
 var statHandshakeFailures, statHandshakeRejected atomic.Int64
 
@@ -34,11 +39,15 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, client bool) (*Conn, error) {
 	aplConf(conn, cfg)
 	var transport io.ReadWriteCloser = conn
 	if cfg.TLS != nil {
+		if !client {
+			conn.SetWindowSize(cfg.Sndwnd, min(cfg.Rcvwnd, handshakeRcvwnd))
+		}
 		t, err := handshake(conn, cfg.TLS, client)
 		if err != nil {
 			conn.Close()
 			return nil, fmt.Errorf("kcp: TLS handshake failed: %w", err)
 		}
+		conn.SetWindowSize(cfg.Sndwnd, cfg.Rcvwnd)
 		transport = t
 	}
 	newSession := smux.Server
