@@ -12,6 +12,7 @@ on:
       - "lab/labtool/**"
       - "cmd/**"
       - "internal/**"
+      - "third_party/**"
       - "go.mod"
       - "go.sum"
       - ".github/workflows/container.yml"

@@ -1,7 +1,7 @@
 # Security review: encryption, nonces, replay, tampering
 
 Evidence: `internal/tnet/kcp/security_test.go`, `internal/tnet/kcp/replay_test.go` (run `go test ./internal/tnet/kcp -run 'Duplicated|Tampered|CrossSession|Nonces|ReplayGuard' -v`).
-Scope: the KCP layer as used by paqet (kcp-go v5.7.8) with the shipped `block` options. Not a formal audit.
+Scope: the KCP layer as used by paqet (kcp-go v5.7.8 with `third_party/kcp-go/PATCH.diff`) with the shipped `block` options. Not a formal audit.
 
 ## Cipher modes
 | `block` | construction | integrity | notes |

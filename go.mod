@@ -27,3 +27,6 @@ require (
 	github.com/spf13/pflag v1.0.10 // indirect
 	golang.org/x/net v0.64.0 // indirect
 )
+
+// kcp-go v5.7.8 plus one fix, see third_party/kcp-go/PATCH.diff
+replace github.com/xtaci/kcp-go/v5 v5.7.8 => ./third_party/kcp-go

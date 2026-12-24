@@ -1,0 +1,49 @@
+kcp-go v5.7.8 without its tests, examples and assets, plus the changes below.
+.github/scripts/vendored.sh checks that this directory holds exactly that.
+
+1. kcp.go: a segment whose fast retransmission is lost as well is sent again
+   when segments sent after it are acknowledged. Upstream waits for the RTO.
+   Test: TestLostFastRetransmitIsRepeated in internal/tnet/kcp.
+2. sess.go: SendProgress, for the adaptive send window.
+
+To update: change the version in go.mod and vendored.sh, copy the new release,
+apply this patch, and drop change 1 if upstream has fixed it.
+
+--- a/kcp.go
++++ b/kcp.go
+@@ -904,14 +904,16 @@
+ 				segment.resendts = current + segment.rto
+ 			} else if segment.fastack >= resent && segment.fastack != 0xFFFFFFFF { // fast retransmit
+ 				needsend = true
+-				segment.fastack = 0xFFFFFFFF // must wait until RTO to reset
++				// Count again from this copy: parse_fastack ignores acks of segments sent before it. Upstream
++				// waits for the RTO here, which can take more than 30 s behind a long queue if this copy is lost.
++				segment.fastack = 0
+ 				segment.rto = kcp.rx_rto
+ 				segment.resendts = current + segment.rto
+ 				change++
+ 				fastRetransSegs++
+ 			} else if segment.fastack > 0 && segment.fastack != 0xFFFFFFFF && newSegsCount == 0 { // early retransmit
+ 				needsend = true
+-				segment.fastack = 0xFFFFFFFF
++				segment.fastack = 0 // as above
+ 				segment.rto = kcp.rx_rto
+ 				segment.resendts = current + segment.rto
+ 				change++
+--- a/sess.go
++++ b/sess.go
+@@ -1026,6 +1026,14 @@
+ 	return s.kcp.rx_rttvar
+ }
+ 
++// SendProgress returns the oldest segment number the peer has not acknowledged
++// and the next one that will be sent. Added by paqet.
++func (s *UDPSession) SendProgress() (una, next uint32) {
++	s.mutex.Lock()
++	defer s.mutex.Unlock()
++	return s.kcp.snd_una, s.kcp.snd_nxt
++}
++
+ // SetOOBHandler registers a callback for receiving out-of-band (OOB) data.
+ //
+ // OOB data is delivered unreliably and bypasses the KCP reliable data path.
