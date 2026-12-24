@@ -1,5 +1,5 @@
 name: Client platforms
-# Runs the client on real macOS and Windows machines.
+# Runs the client on Linux and Windows machines, from install to removal. macOS has its own workflow.
 on:
   workflow_dispatch:
   push:
@@ -7,10 +7,10 @@ on:
     paths:
       - "cmd/**"
       - "internal/**"
-      - "macos/**"
       - "windows/**"
       - "go.mod"
       - ".github/scripts/client_e2e/**"
+      - ".github/scripts/pack.sh"
       - ".github/workflows/client-platforms.yml"
 
 permissions:
@@ -21,14 +21,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  macos-probe:
-    # Which hosted macOS label gets a machine at all?
-    strategy:
-      fail-fast: false
-      matrix:
-        label: [macos-15, macos-26, macos-15-intel, macos-26-intel]
-    runs-on: ${{ matrix.label }}
-    timeout-minutes: 15
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,16 +31,70 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: sw_vers; uname -m; go version; swift --version
-      - run: go build -o paqet ./cmd && ./paqet version
+          check-latest: true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpcap-dev
+      - run: go build -trimpath -o "$RUNNER_TEMP/paqet" ./cmd
+      - run: sudo python3 .github/scripts/client_e2e/e2e.py --bin "$RUNNER_TEMP/paqet" --out "$RUNNER_TEMP/out"
       - if: ${{ !cancelled() }}
-        run: go test -count=1 ./cmd/... ./internal/... ./macos/...
-      - if: ${{ !cancelled() }}
-        run: cd macos/App && swift build -c release --product Paqetiyoos
-      - name: Can a pair of fake Ethernet interfaces carry raw frames
+        run: sudo chown -R "$USER" "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
+        with:
+          name: client-linux
+          path: ${{ runner.temp }}/out
+          retention-days: 90
+
+  windows-tests:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - run: go vet ./cmd/... ./internal/...
+      - run: go test -count=1 ./cmd/... ./internal/...
+
+  windows:
+    # The real program, packed like a release. Only the packet driver is replaced: Npcap's free licence allows neither
+    # unattended installation nor more than five systems, so it cannot be installed here.
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Build and pack like a release
+        env:
+          CGO_ENABLED: "0"
         run: |
-          sudo ifconfig feth0 create; sudo ifconfig feth1 create
-          sudo ifconfig feth0 peer feth1
-          sudo ifconfig feth0 10.77.0.1/24 up; sudo ifconfig feth1 10.77.0.2/24 up
-          ifconfig feth0; ifconfig feth1
+          .github/scripts/stamp.sh "v0.0.0-dev.$GITHUB_SHA" | tr -d '\r' > env.txt
+          while IFS= read -r l; do export "${l?}"; done < env.txt
+          go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= $LDFLAGS_X" -o paqet_windows_amd64.exe ./cmd
+          .github/scripts/pack.sh paqet_windows_amd64.exe dist/paqet.zip
+          mkdir app && cd app && unzip -q ../dist/paqet.zip && ls -l
+      - name: Test stand-in for the packet driver
+        run: |
+          gcc -shared -O2 -Wall -o wpcap.dll .github/scripts/client_e2e/wpcap_stub.c -lws2_32
+          mkdir -p /c/Windows/System32/Npcap && cp wpcap.dll /c/Windows/System32/Npcap/
+      - name: Install, connect, recover and remove
+        env:
+          PYTHONUTF8: "1"
+        run: python .github/scripts/client_e2e/e2e.py --bin app/paqet_windows_amd64.exe --windows-archive app --out out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: client-windows
+          path: out
+          retention-days: 90

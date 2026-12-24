@@ -1,0 +1,78 @@
+name: macOS client
+# Tests, builds and runs the client on real Macs. Separate from the other platforms because a macOS machine can take long to
+# arrive or never come (GitHub cancels after about 15 minutes, actions/runner-images#15291): run "gh run rerun ID --failed" then.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dev/**"]
+    paths:
+      - "macos/**"
+      - "internal/secretfile/**"
+      - "internal/profile/**"
+      - ".github/scripts/client_e2e/e2e.py"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: client (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, label: macos-26-intel }
+          - { arch: arm64, label: macos-26 }
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build
+        id: build
+        run: |
+          sw_vers; uname -m
+          .github/scripts/stamp.sh "v0.0.0-dev.$GITHUB_SHA" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/b"
+          go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/b/paqet" ./cmd
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/b/helper" ./macos/helper
+      - name: Install, connect, recover and remove, over raw frames
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: sudo python3 .github/scripts/client_e2e/e2e.py --bin "$RUNNER_TEMP/b/paqet" --out "$RUNNER_TEMP/out"
+      - name: Install, use and remove the privileged helper
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: macos/scripts/ci-helper-check.sh "$RUNNER_TEMP/b/paqet" "$RUNNER_TEMP/b/helper"
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: go test -count=1 ./cmd/... ./internal/... ./macos/...
+      - name: Desktop app compiles
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cd macos/App && swift build -c release --arch arm64 --product Paqetiyoos && lipo -archs "$(swift build -c release --arch arm64 --show-bin-path)/Paqetiyoos"
+      - name: Sign and notarize the app
+        if: ${{ !cancelled() && matrix.arch == 'amd64' }}
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: macos/scripts/ci-release-app.sh
+      - if: ${{ !cancelled() }}
+        run: sudo chown -R "$USER" "$RUNNER_TEMP/out" || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: client-macos-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out
+          retention-days: 90

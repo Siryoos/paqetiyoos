@@ -7,6 +7,10 @@ on:
       version:
         required: true
         type: string
+    outputs:
+      complete:
+        description: '"true" if every platform was built, packed, attested and bundled'
+        value: ${{ jobs.verdict.outputs.complete }}
 
 permissions:
   contents: read
@@ -75,42 +79,33 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # GitHub cancels a job that got no machine within about 15 minutes, and macOS machines are short of supply
+  # (actions/runner-images#15291); a workflow cannot extend that time. So another image is asked when one had no machine.
+  # One job builds both architectures. This is not a retry of a failed build: a real failure stops here.
   darwin:
-    # One job for both architectures: macOS runners are scarce. The arm64 pool failed to assign a runner to several
-    # release candidate runs, so this uses the Intel image: it builds both and runs the amd64 binary.
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 20
-    steps:
+    steps: &build-darwin
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: ./.github/actions/build-darwin
         with:
+          version: ${{ inputs.version }}
           go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Version metadata
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
-        run: .github/scripts/stamp.sh "$INPUT_VERSION" >> "$GITHUB_ENV"
-      - name: Build and pack
-        env:
-          CGO_ENABLED: "1"
-          GOOS: darwin
-          GOTOOLCHAIN: local
-        run: |
-          for arch in amd64 arm64; do
-            GOARCH=$arch go build -trimpath -buildvcs=false -gcflags all=-l=4 -ldflags "-s -w -buildid= $LDFLAGS_X" -o "paqet_darwin_$arch" ./cmd
-            grep -qaF "$GIT_COMMIT" "paqet_darwin_$arch"
-            .github/scripts/pack.sh "paqet_darwin_$arch" "dist/paqet-darwin-$arch-$VERSION.tar.gz"
-          done
-          v=$("./paqet_darwin_$(go env GOHOSTARCH)" version); echo "$v"; grep -qF "$VERSION" <<<"$v"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: paqet-darwin
-          path: dist/*
-          retention-days: 14
-          if-no-files-found: error
+  darwin-second:
+    needs: [darwin]
+    if: ${{ !cancelled() && needs.darwin.result == 'cancelled' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps: *build-darwin
+  darwin-third:
+    needs: [darwin, darwin-second]
+    if: ${{ !cancelled() && needs.darwin-second.result == 'cancelled' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps: *build-darwin
 
   windows:
     # gopacket loads wpcap.dll at run time, so no C toolchain and no Npcap are needed to build.
@@ -169,7 +164,8 @@ jobs:
           version: ${{ inputs.version }}
 
   package-darwin:
-    needs: darwin
+    needs: [darwin, darwin-second, darwin-third]
+    if: ${{ !cancelled() && contains(needs.*.result, 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -237,3 +233,21 @@ jobs:
           if-no-files-found: error
       - if: steps.merge.outputs.name != 'release-bundle'
         run: jq -r '"incomplete, missing:", .missing[]' dist/MANIFEST.json; exit 1
+
+  verdict:
+    # A macOS job without a machine makes the result of the whole workflow "cancelled" even if a later one delivered.
+    # So this says what a release needs to know: everything succeeded, and macOS on at least one of its machines.
+    needs: [linux, windows, darwin, darwin-second, darwin-third, package-linux, package-darwin, package-windows, bundle]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      complete: ${{ steps.v.outputs.complete }}
+    steps:
+      - id: v
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -r '"complete=" + ([.linux, .windows, .["package-linux"], .["package-darwin"], .["package-windows"], .bundle]
+            | all(.result == "success") | tostring)' <<<"$NEEDS" >> "$GITHUB_OUTPUT"

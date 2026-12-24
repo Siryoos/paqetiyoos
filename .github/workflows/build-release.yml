@@ -21,7 +21,9 @@ jobs:
 
   release:
     needs: build
-    if: github.ref_type == 'tag'
+    # The build may contain a macOS job that got no machine although a later one did, which makes its result "cancelled".
+    # "complete" is true only if every platform succeeded.
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.build.outputs.complete == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

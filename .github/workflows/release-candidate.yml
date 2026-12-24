@@ -18,6 +18,7 @@ on:
       - ".github/scripts/pack.sh"
       - ".github/scripts/package.sh"
       - ".github/actions/package/**"
+      - ".github/actions/build-darwin/**"
 
 permissions:
   contents: read

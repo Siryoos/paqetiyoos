@@ -1,0 +1,38 @@
+name: Build the macOS binaries
+description: Both architectures from one machine, packed and uploaded as paqet-darwin. The binary of the machine's own architecture is run.
+inputs:
+  version:
+    description: Version to embed
+    required: true
+  go-version:
+    description: Go version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ inputs.go-version }}
+        cache: false
+    - shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: .github/scripts/stamp.sh "$INPUT_VERSION" >> "$GITHUB_ENV"
+    - shell: bash
+      env:
+        CGO_ENABLED: "1"
+        GOOS: darwin
+        GOTOOLCHAIN: local
+      run: |
+        for arch in amd64 arm64; do
+          GOARCH=$arch go build -trimpath -buildvcs=false -gcflags all=-l=4 -ldflags "-s -w -buildid= $LDFLAGS_X" -o "paqet_darwin_$arch" ./cmd
+          grep -qaF "$GIT_COMMIT" "paqet_darwin_$arch"
+          .github/scripts/pack.sh "paqet_darwin_$arch" "dist/paqet-darwin-$arch-$VERSION.tar.gz"
+        done
+        v=$("./paqet_darwin_$(go env GOHOSTARCH)" version); echo "$v"; grep -qF "$VERSION" <<<"$v"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: paqet-darwin
+        path: dist/*
+        retention-days: 14
+        if-no-files-found: error
