@@ -130,6 +130,21 @@ struct OverviewView: View {
                     Metric(title: "Data sent", value: e.map { fmtBytes($0.bytesSent) } ?? "—")
                     Metric(title: "Retransmit rate", value: e.map { $0.outSegs > 0 ? String(format: "%.2f %%", Double($0.retransSegs) * 100 / Double($0.outSegs)) : "0 %" } ?? "—")
                 }
+                if let a = e?.account {
+                    GroupBox("Account") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if a.asOf != nil {
+                                Text("Used on this server: \(fmtBytes(a.up)) up, \(fmtBytes(a.down)) down")
+                                Text("Remaining: \(a.remainingBytes.map { fmtBytes($0) } ?? "no limit")")
+                                if a.source == "last_known" { Text("Last known values: there is no session now.").foregroundColor(.orange) }
+                            } else if !a.supported {
+                                Text("This server does not report usage.").foregroundColor(.secondary)
+                            }
+                            if let x = a.expiresAt { Text("Expires: \(fmtExpiry(x))") }
+                            else if a.asOf != nil { Text("Expires: never") }
+                        }.font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
                 GroupBox("Protection") {
                     VStack(alignment: .leading, spacing: 4) {
                         let s = m.st?.settings

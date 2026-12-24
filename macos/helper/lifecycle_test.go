@@ -75,7 +75,11 @@ func writeWrapper(t *testing.T, path, kind string) {
 }
 
 func setupFake(t *testing.T) *fakeEnv {
-	root := t.TempDir()
+	root, err := os.MkdirTemp("/tmp", "pq") // t.TempDir is too long for a socket path on macOS
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
 	supportDir, logDir, runDir = root+"/support", root+"/logs", root+"/run"
 	binDir, engineSock, stateFile = root+"/bin", root+"/run/engine.sock", root+"/state.json"
 	os.MkdirAll(binDir, 0o755)

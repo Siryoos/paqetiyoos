@@ -57,8 +57,12 @@ GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 go build -buildvcs=false -trimpath -ldfla
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags "$LD_HELPER" -o "$D/paqetiyoos-helper" ./macos/helper
 
 # 4. SwiftUI app
-( cd "$M/App" && swift build -c release --product Paqetiyoos )
-APPBIN=$(cd "$M/App" && swift build -c release --show-bin-path)/Paqetiyoos
+# --arch: on an Intel machine the default would not match the arm64 programs above
+( cd "$M/App" && swift build -c release --arch arm64 --product Paqetiyoos )
+APPBIN=$(cd "$M/App" && swift build -c release --arch arm64 --show-bin-path)/Paqetiyoos
+for f in "$APPBIN" "$D/paqetiyoos" "$D/paqetiyoos-helper" "$V/sing-box"; do
+  [ "$(lipo -archs "$f")" = arm64 ] || { echo "$f is not an arm64 program"; exit 1; }
+done
 
 # 5. bundle
 A=$D/Paqetiyoos.app; mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources/bin" "$A/Contents/Resources/rules" "$A/Contents/Resources/licenses"

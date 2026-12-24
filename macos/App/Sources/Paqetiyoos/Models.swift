@@ -12,6 +12,12 @@ struct EngineJ: Decodable {
     var exit: String?; var uptimeS: Double; var sessions: [SessionJ]?
     var bytesSent: UInt64; var bytesRecv: UInt64; var retransSegs: UInt64; var outSegs: UInt64
     var exitStreamsOpen: Int; var streamsOpened: Int; var streamsFailed: Int; var exitChanges: Int
+    var account: AccountJ?
+}
+// The server's view of the account. Totals count since that server started counting, not per billing period.
+struct AccountJ: Decodable {
+    var source: String; var supported: Bool; var up: UInt64; var down: UInt64
+    var remainingBytes: UInt64?; var expiresAt: String?; var asOf: String?
 }
 
 struct Settings: Codable, Equatable {
