@@ -138,4 +138,3 @@ func sameNet(a, b NetInfo) bool {
 	return a.Iface == b.Iface && a.IP == b.IP && a.Gateway == b.Gateway && a.RouterMAC == b.RouterMAC
 }
 
-func sprintf(f string, a ...any) string { return fmt.Sprintf(f, a...) }

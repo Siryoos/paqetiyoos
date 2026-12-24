@@ -77,9 +77,9 @@ func (c *Client) Close() error {
 		}
 		wg.Wait()
 		c.udpPool.closeAll()
-		c.bgMu.Lock() // root is cancelled: nothing is added from here on
-		c.bgMu.Unlock()
+		c.bgMu.Lock() // root is cancelled: nothing is added from here on, wait under the lock
 		c.bg.Wait()
+		c.bgMu.Unlock()
 	})
 	return nil
 }

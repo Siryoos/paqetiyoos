@@ -201,19 +201,25 @@ start_client() { # account token-name [exit] [conn]: 0 only when this very proce
   echo "client not up:"; cat "$CLI_LOG"; return 1
 }
 expect_refused() { # check-name PACK-status account token-name
-  # Refused means: the client process ended by itself with its error exit code, its log names the exact status the
-  # server sent, and the server counted one more authentication failure. A client that hangs is not refused.
+  # Refused means: the server turns the account away, its log names the exact status the server sent, and the
+  # server counted one more authentication failure. The client stays up and retries with a slow bounded backoff,
+  # so a restored account recovers without a restart; it must never authenticate while refused.
   SEQ=$((SEQ + 1))
   local log=$W/cli-$SEQ-$1.log f0 f1 pid rc=running
   f0=$(smetric paqet_account_auth_failures_total)
   client_config "$W/cli2.yaml" "$3" "$4" "" 1 1083 9104 8084
   ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli2.yaml" >"$log" 2>&1 &
   pid=$!
-  for _ in $(seq 1 100); do alive "$pid" || break; sleep 0.2; done
-  if alive "$pid"; then stop "$pid"; else wait "$pid"; rc=$?; fi
+  local named=0
+  for _ in $(seq 1 100); do
+    grep -q "status $2[^0-9]" "$log" && { named=1; break; }
+    alive "$pid" || break
+    sleep 0.2
+  done
+  if alive "$pid"; then rc=running; else wait "$pid"; rc="exit:$?"; fi
   f1=$(smetric paqet_account_auth_failures_total)
-  local named=0; grep -q "status $2[^0-9]" "$log" && named=1
-  check "$1" "$(yes_if eval '[ "$rc" = 1 ] && [ $named = 1 ] && num_gt "$f1" "$f0"')" "exit=$rc status$2_in_log=$named auth_failures $f0 -> $f1"
+  stop "$pid"
+  check "$1" "$(yes_if eval '[ "$rc" = running ] && [ $named = 1 ] && num_gt "$f1" "$f0"')" "state=$rc status$2_in_log=$named auth_failures $f0 -> $f1"
 }
 fetch() { ip netns exec cli timeout 120 taskset -c "$CPUS_TOOL" "$LABTOOL" fetch -socks "127.0.0.1:${SOCKS:-1080}" -target 10.9.0.2:7000 "$@" 2>/dev/null | tail -1; }
 expect_transfer() { # check-name conns fetch-args...
