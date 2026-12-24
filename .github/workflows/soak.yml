@@ -1,0 +1,92 @@
+name: Preliminary soak
+# A bounded run (at most 5 hours; hosted jobs end after 6). The 72 h soak needs a dedicated host: docs/production/SOAK-72H.md.
+# On dev branches put "[soak rc=<release candidate run id>]" in the head commit message to start the default 40 minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      rc_run_id:
+        description: Run id of the Release candidate workflow whose linux-amd64 binary is soaked
+        required: true
+        type: string
+      minutes:
+        description: Duration in minutes (10 to 300)
+        type: number
+        default: 40
+  push:
+    branches: ["dev/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[soak rc=')
+    uses: ./.github/workflows/lab-build.yml
+
+  soak:
+    needs: tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: select
+        name: Select the candidate
+        env:
+          INPUT_RUN: ${{ inputs.rc_run_id }}
+          INPUT_MINUTES: ${{ inputs.minutes }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          run=$INPUT_RUN
+          if [ -z "$run" ] && [[ $MESSAGE =~ \[soak\ rc=([0-9]+)\] ]]; then run=${BASH_REMATCH[1]}; fi
+          minutes=${INPUT_MINUTES:-40}
+          [[ $run =~ ^[0-9]+$ && $minutes =~ ^[0-9]+$ ]] && [ "$minutes" -ge 10 ] && [ "$minutes" -le 300 ]
+          { echo "run=$run"; echo "hours=$(python3 -c "print($minutes/60)")"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-bundle
+          path: ${{ runner.temp }}/rc
+          run-id: ${{ steps.select.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-binaries
+          path: ${{ runner.temp }}/bin
+      - id: verify
+        name: Verify checksums, provenance and identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/rc"
+          sha256sum -c SHA256SUMS
+          tarball=$(ls paqet-linux-amd64-*.tar.gz)
+          gh attestation verify "$tarball" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-candidate.yml"
+          tar -xzf "$tarball" paqet_linux_amd64
+          grep " paqet_linux_amd64$" BINARIES.sha256 | sha256sum -c
+          { echo "sha=$(sha256sum paqet_linux_amd64 | cut -d' ' -f1)"; echo "commit=$(jq -r .commit MANIFEST.json)"; } >> "$GITHUB_OUTPUT"
+      - name: Prepare the runner
+        run: |
+          (cd "$RUNNER_TEMP/bin" && sha256sum -c SHA256SUMS)
+          sudo CI=1 lab/setup-runner.sh "$RUNNER_TEMP/bin"
+      - name: Soak
+        env:
+          SHA: ${{ steps.verify.outputs.sha }}
+          COMMIT: ${{ steps.verify.outputs.commit }}
+          HOURS: ${{ steps.select.outputs.hours }}
+        run: sudo /opt/soak72.sh run --bin "$RUNNER_TEMP/rc/paqet_linux_amd64" --sha256 "$SHA" --commit "$COMMIT" --hours "$HOURS" --out "$RUNNER_TEMP/soak"
+      - if: always()
+        run: |
+          sudo chown -R "$USER" "$RUNNER_TEMP/soak"
+          cat "$RUNNER_TEMP/soak/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: soak-evidence
+          path: ${{ runner.temp }}/soak
+          retention-days: 90
+          if-no-files-found: error
