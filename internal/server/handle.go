@@ -92,7 +92,7 @@ func (s *Server) admit(cs *connState, p *protocol.Proto) (release func(), err er
 		return nil, err
 	}
 	release = func() {
-		streamsOpen.Add(-1)
+		s.streamsOpen.Add(-1)
 		releaseAccount()
 		cs.endStream()
 	}
@@ -100,7 +100,7 @@ func (s *Server) admit(cs *connState, p *protocol.Proto) (release func(), err er
 	if s.cfg != nil {
 		limit = s.cfg.Egress.MaxStreams
 	}
-	if n := streamsOpen.Add(1); limit > 0 && n > int64(limit) {
+	if n := s.streamsOpen.Add(1); limit > 0 && n > int64(limit) {
 		release()
 		return nil, accounts.ErrStreamLimit
 	}

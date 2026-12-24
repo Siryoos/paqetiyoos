@@ -99,7 +99,9 @@ PTCPA) and all UDP leave directly from the node, so they need an exit of kind
 `total at period start + allowance`. Top-up raises it. Overshoot is bounded by
 bytes already in flight; the node counts what it actually delivered.
 
-`DELETE /v1/accounts/{id}?generation=N` — same generation rules; closes its
+`DELETE /v1/accounts/{id}?generation=N` — same generation rules, so N must be
+greater than the stored generation of a live account (equal is 409
+`generation_conflict`); repeating it on a tombstone is 200. Closes its
 sessions. The final counters are kept as a tombstone and keep appearing in
 `/v1/usage` with `"deleted":true`. Deleting an absent account is 200.
 Re-creating an id continues its counters. The tombstone also keeps its

@@ -137,10 +137,15 @@ func TestTCPXViaSocksExit(t *testing.T) {
 	}
 }
 
+// status returns the ack for p after the stream handler has finished.
 func status(t *testing.T, s *Server, p protocol.Proto) byte {
 	cl, sv := net.Pipe()
-	defer cl.Close()
-	go s.handleProxy(context.Background(), pipeStrm{sv}, &p, &connState{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.handleProxy(context.Background(), pipeStrm{sv}, &p, &connState{})
+	}()
+	defer func() { cl.Close(); <-done }()
 	var a protocol.Proto
 	cl.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if err := a.Read(cl); err != nil {
@@ -168,8 +173,7 @@ func TestTCPXRejections(t *testing.T) {
 	}
 	// stream cap
 	s.cfg.Egress.MaxStreams = 1
-	streamsOpen.Store(1)
-	defer streamsOpen.Store(0)
+	s.streamsOpen.Store(1)
 	if got := status(t, s, mk("gb2", "example.com")); got != protocol.AckBusy {
 		t.Errorf("cap: %d", got)
 	}
@@ -236,4 +240,24 @@ func TestAutoFailover(t *testing.T) {
 		t.Fatal("hint should now point at the live member")
 	}
 	cl.Close()
+}
+
+// A stuck upstream must not keep a stream, and with it the account's session
+// slot, after the client has gone.
+func TestSocksHandshakeStopsWithClient(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // accepts but never answers
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if c, err := dialSocks(ctx, ln.Addr().String(), "example.com", 443); err == nil {
+		c.Close()
+		t.Fatal("dial through a silent upstream succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("handshake outlived its context by %v", d)
+	}
 }

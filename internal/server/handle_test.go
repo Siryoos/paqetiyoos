@@ -15,8 +15,6 @@ import (
 func TestStreamCapIsShared(t *testing.T) {
 	s := newSrv(nil, true)
 	s.cfg.Egress.MaxStreams = 1
-	streamsOpen.Store(0)
-	defer streamsOpen.Store(0)
 
 	admit := func() (func(), bool) {
 		rel, err := s.admit(&connState{}, &protocol.Proto{Type: protocol.PTCP})
@@ -47,8 +45,7 @@ func TestStreamCapIsShared(t *testing.T) {
 func TestLegacyStreamsRefusedAtCap(t *testing.T) {
 	s := newSrv(nil, true)
 	s.cfg.Egress.MaxStreams = 1
-	streamsOpen.Store(1) // one slot already in use
-	defer streamsOpen.Store(0)
+	s.streamsOpen.Store(1) // one slot already in use
 
 	cl, sv := net.Pipe()
 	done := make(chan struct{})
