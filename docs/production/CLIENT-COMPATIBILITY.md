@@ -129,7 +129,9 @@ behind data still queued for the old session.
   packet at all arrived for 12 s, and the client then reconnects within a few seconds.
   Only a path that delivers packets but no data in order waits for the 30 s limit.
   Test: `TestSilentPathIsReplacedWhileBusy`.
-- On links this slow, `rcvwnd`/`sndwnd` of 128 on both sides also shortens the stalls.
+- On links this slow, set `rcvwnd` and `sndwnd` to 128 on both sides. On the emulated link that passed
+  24 of 24 runs with no failed probe; the default window passed 7 of 16 downloads (runs 51610980672, 51613822503).
+  Do not use 128 elsewhere: it limits a 20 ms / 500 Mbit/s path to 47 Mbit/s.
 - The opt-in adaptive send window (`adaptive_sndwnd`, off by default) was tested on the
   emulated deep-buffer link (400 ms RTT, 5% loss, 1 Mbit/s, full queue). In CI run
   51545688442 the upload direction still produced delivery stalls up to 10.5 s and slowest

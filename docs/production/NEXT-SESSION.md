@@ -54,9 +54,11 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
 ## Failed / not tested
 
 - Deep-buffer slow link: matrix run 51610980672 shows the cause is the data one session keeps
-  queued. 128 segments passed 4/4, the default 1024 passed 2/4, master 1/4, 1.0.0 0/4. A fixed 128 costs
+  queued. 128 segments passed 8/8, the default 1024 passed 4/8, master 5/8, 1.0.0 0/8. A fixed 128 costs
   about 9 times the throughput at 500 Mbit/s and 5 times at 100 ms / 100 Mbit/s, so it cannot be the default.
-  Still open; adaptive window opt-in and off by default.
+  Run 51613822503: `adaptive_sndwnd` passed 8/8 down but 7/8 up (one upload moved no data), and probes
+  still waited up to 26 s in some runs. It costs 1-2% on fast paths. Still open: it stays opt-in and off.
+  For a client on such a link set `sndwnd` and `rcvwnd` to 128 on both ends; that passed 16/16 down and 8/8 up.
 - vpn-platform backend, UI, migrations and ten-account acceptance: NOT TESTED (runner offline).
 - Windows runtime: NOT TESTED (cross-compile and vet pass).
 - macOS runtime and signing: NOT TESTED.

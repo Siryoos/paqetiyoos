@@ -59,7 +59,7 @@ CELLS = [
     cell("slow-400-5-1-down-200ms", 400, 5, 1, "down", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     cell("slow-400-5-1-up-200ms", 400, 5, 1, "up", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     # Is the deep-queue failure caused by the amount of data one session keeps queued? Same cell, smaller windows.
-    # Run of 2026-12-24 (51610980672), down: 128 segments 4/4, autownd with a low floor 4/4, default window 2/4, master 1/4.
+    # Run of 2026-12-24 (51610980672), down: 128 segments 8/8, autownd with a low floor 8/8, default window 4/8, master 5/8, 1.0.0 0/8.
     cell("window-400-5-1-down-deep", 400, 5, 1, "down", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
          variants=("new", "new-wnd128", "new-adaptive")),
     cell("window-400-5-1-up-deep", 400, 5, 1, "up", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
