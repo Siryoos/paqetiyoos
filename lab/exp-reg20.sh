@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 20 ms download regression: base vs new vs new-with-old-windows, 10 reps, interleaved cells.
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 RTTS="20" LOSSES="0" DIRS="down" REPS=${REPS:-10} SIZE=${SIZE:-100663296} RATE_UP=100 RATE_DOWN=100 OUT=${OUT:-/results/reg20}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export RTTS="20" LOSSES="0" DIRS="down" REPS=${REPS:-10} SIZE=${SIZE:-100663296} RATE_UP=100 RATE_DOWN=100 OUT=${OUT:-/results/reg20}
 mkdir -p $OUT
 run() { local label=$1; shift; env "$@" /opt/sweep.sh "$label"; }
 run base-default   BIN=/opt/bin/paqet-base

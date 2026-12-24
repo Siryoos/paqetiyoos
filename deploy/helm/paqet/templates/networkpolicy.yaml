@@ -1,5 +1,29 @@
 {{- if .Values.networkPolicy.enabled }}
+{{- $dns := `
+- to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+  ports:
+    - {port: 53, protocol: UDP}
+    - {port: 53, protocol: TCP}` }}
+{{- $prom := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .Values.networkPolicy.monitoringNamespace)) }}
+# Everything of this release is closed unless a policy below opens it. Kubelet
+# probes come from the node and are not subject to NetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "paqet.fullname" . }}-default-deny
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
 {{- if .Values.server.enabled }}
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -11,42 +35,56 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      {{- include "paqet.serverSelectorLabels" . | nindent 6 }}
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: server
   policyTypes: [Ingress, Egress]
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/component: client
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              paqet.io/transport-client: "true"
       ports:
-        - port: {{ .Values.server.port }}
-          protocol: TCP
-    {{- if .Values.networkPolicy.allowHealthFromAny }}
-    - ports:
-        - port: {{ .Values.server.healthPort }}
-          protocol: TCP
-    {{- end }}
+        - {port: {{ .Values.server.port }}, protocol: TCP}
     {{- if .Values.metricsRelay.enabled }}
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+        - {{ toYaml $prom | nindent 10 | trim }}
       ports:
-        - port: {{ .Values.server.metricsRelayPort }}
-          protocol: TCP
+        - {port: {{ .Values.server.metricsRelayPort }}, protocol: TCP}
+    {{- end }}
+    {{- $testApi := eq (include "paqet.testProvisions" .) "true" }}
+    {{- if and .Values.nodeApi.enabled (or .Values.nodeApi.allowedFrom $testApi) }}
+    - from:
+        {{- with .Values.nodeApi.allowedFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if $testApi }}
+        - podSelector:
+            matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: test
+        {{- end }}
+      ports:
+        - {port: {{ .Values.nodeApi.port }}, protocol: TCP}
     {{- end }}
   egress:
+    {{- $dns | nindent 4 }}
+    # Replies are raw frames that a policy engine may see as new connections.
     - to:
-        - namespaceSelector:
+        - podSelector:
             matchLabels:
-              kubernetes.io/metadata.name: kube-system
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              paqet.io/transport-client: "true"
+    {{- if .Values.testServer.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: testserver
       ports:
-        - port: 53
-          protocol: UDP
-        - port: 53
-          protocol: TCP
-    # Public internet only; private ranges, loopback, link-local and metadata
-    # stay blocked by policy in addition to the application denylist.
+        - {port: {{ .Values.testServer.port }}, protocol: TCP}
+    {{- end }}
+    {{- if .Values.networkPolicy.serverPublicEgress }}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
@@ -57,8 +95,9 @@ spec:
               - 100.64.0.0/10
               - 169.254.0.0/16
               - 127.0.0.0/8
+    {{- end }}
 {{- end }}
-{{- if .Values.client.enabled }}
+{{- if or .Values.client.enabled .Values.testJob.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -71,39 +110,82 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      {{- include "paqet.clientSelectorLabels" . | nindent 6 }}
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      paqet.io/transport-client: "true"
   policyTypes: [Ingress, Egress]
   ingress:
-    {{- if .Values.networkPolicy.allowHealthFromAny }}
-    - ports:
-        - port: {{ .Values.client.healthPort }}
-          protocol: TCP
-    {{- end }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: server
     {{- if .Values.metricsRelay.enabled }}
     - from:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace }}
+        - {{ toYaml $prom | nindent 10 | trim }}
       ports:
-        - port: {{ .Values.client.metricsRelayPort }}
-          protocol: TCP
+        - {port: {{ .Values.client.metricsRelayPort }}, protocol: TCP}
     {{- end }}
   egress:
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-      ports:
-        - port: 53
-          protocol: UDP
-        - port: 53
-          protocol: TCP
+    {{- $dns | nindent 4 }}
     - to:
         - podSelector:
             matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
               app.kubernetes.io/component: server
       ports:
-        - port: {{ .Values.server.port }}
-          protocol: TCP
+        - {port: {{ .Values.server.port }}, protocol: TCP}
+        {{- if eq (include "paqet.testProvisions" .) "true" }}
+        - {port: {{ .Values.nodeApi.port }}, protocol: TCP}
+        {{- end }}
+{{- end }}
+{{- if .Values.testServer.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "paqet.testServerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: testserver
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: testserver
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name }}]}
+              - {key: app.kubernetes.io/component, operator: In, values: [server, test]}
+      ports:
+        - {port: {{ .Values.testServer.port }}, protocol: TCP}
+{{- end }}
+{{- if and .Values.testJob.enabled (eq .Values.testJob.mode "direct") }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "paqet.fullname" . }}-test-direct
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: test
+  policyTypes: [Egress]
+  egress:
+    {{- $dns | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: testserver
+      ports:
+        - {port: {{ .Values.testServer.port }}, protocol: TCP}
 {{- end }}
 {{- end }}

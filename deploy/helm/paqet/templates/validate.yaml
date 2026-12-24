@@ -1,0 +1,20 @@
+{{- if .Values.nodeApi.enabled }}
+{{- if not .Values.server.runtimeAccounts.enabled }}
+{{- fail "nodeApi.enabled requires server.runtimeAccounts.enabled" }}
+{{- end }}
+{{- end }}
+{{- if and .Values.server.runtimeAccounts.enabled .Values.server.accounts }}
+{{- fail "server.runtimeAccounts.enabled excludes server.accounts (set accounts: [])" }}
+{{- end }}
+{{- if and .Values.server.enabled (not .Values.server.runtimeAccounts.enabled) (not .Values.server.accounts) }}
+{{- fail "enable server.runtimeAccounts or set server.accounts; the strict profile requires accounts" }}
+{{- end }}
+{{- if gt (len .Values.transportTLS.serverSPKISHA256) 2 }}
+{{- fail "transportTLS.serverSPKISHA256 takes at most 2 pins" }}
+{{- end }}
+{{- if not (has .Values.testJob.mode (list "tunnel" "direct")) }}
+{{- fail "testJob.mode must be tunnel or direct" }}
+{{- end }}
+{{- if and .Values.testJob.enabled (not .Values.testServer.enabled) }}
+{{- fail "testJob.enabled requires testServer.enabled" }}
+{{- end }}

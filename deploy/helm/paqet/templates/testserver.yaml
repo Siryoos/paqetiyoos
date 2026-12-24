@@ -1,0 +1,74 @@
+{{- if .Values.testServer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "paqet.testServerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: testserver
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: testserver
+  template:
+    metadata:
+      labels:
+        {{- include "paqet.labels" . | nindent 8 }}
+        app.kubernetes.io/component: testserver
+    spec:
+      serviceAccountName: {{ include "paqet.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: labtool
+          image: {{ include "paqet.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/bin/tini", "--", "/usr/local/bin/labtool"]
+          args: ["serve", "-listen", ":{{ .Values.testServer.port }}"]
+          ports:
+            - name: sink
+              containerPort: {{ .Values.testServer.port }}
+              protocol: TCP
+          readinessProbe:
+            tcpSocket: {port: sink}
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: {port: sink}
+            periodSeconds: 10
+          securityContext:
+            {{- include "paqet.unprivileged" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.testServer.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "paqet.testServerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: testserver
+spec:
+  # Headless: labtool needs the pod address, and the server's egress denylist
+  # then only has to leave the pod range open.
+  clusterIP: None
+  selector:
+    {{- include "paqet.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: testserver
+  ports:
+    - name: sink
+      port: {{ .Values.testServer.port }}
+      targetPort: sink
+      protocol: TCP
+{{- end }}

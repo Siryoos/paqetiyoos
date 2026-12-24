@@ -2,7 +2,9 @@
 # Old/new client-server interoperability on the real pcap path. Master 625b549 = "base", this branch = "new".
 # Each combination transfers 32 MiB up and down with sha256 verification (labtool) over rtt=50ms, 0.5% loss.
 # Every row is a JSON line in $OUT/interop.jsonl: ok/fail counts plus goodput.
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 RTT_MS=50 LOSS=0.5 JITTER_MS=2 OUT=${OUT:-/results/interop}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export RTT_MS=50 LOSS=0.5 JITTER_MS=2 OUT=${OUT:-/results/interop}
 mkdir -p $OUT
 B=/opt/bin/paqet-base; N=/opt/bin/paqet-new
 combo() { # label cli_bin srv_bin [env...]

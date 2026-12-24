@@ -3,7 +3,9 @@
 # Phases: steady state, then server process restart (loses its per-client flag map), then session recovery.
 # Prints server->client packet counts per 2s bucket: how many used the requested flags vs default.
 set -uo pipefail
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 CLI_RF=SA RTT_MS=20 LOSS=0 JITTER_MS=0 OUT=/tmp
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export CLI_RF=SA RTT_MS=20 LOSS=0 JITTER_MS=0 OUT=/tmp
 BIN=${BIN:?} /opt/lab.sh up >/dev/null
 ip netns exec srv tcpdump -l -nn -i s0 'tcp src port 9999' 2>/dev/null | awk '{f=$0; sub(/.*Flags \[/,"",f); sub(/\].*/,"",f); print systime(), f; fflush()}' > /tmp/flags.txt &
 TD=$!

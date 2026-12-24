@@ -15,6 +15,7 @@ spec:
       - {{ .Release.Namespace }}
   selector:
     matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
       paqet.io/scrape: "true"
   endpoints:
     - port: metrics
@@ -22,10 +23,10 @@ spec:
       scheme: http
       interval: {{ .Values.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
-      {{- with .Values.serviceMonitor.relabelings }}
       relabelings:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        # Node names are not needed on tunnel metrics.
+        - action: labeldrop
+          regex: node
       {{- with .Values.serviceMonitor.metricRelabelings }}
       metricRelabelings:
         {{- toYaml . | nindent 8 }}

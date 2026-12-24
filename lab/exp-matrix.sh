@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Buffer x window matrix after the ENOBUFS fix. rtt=200ms, 100 Mbit/s bottleneck, download, 10 reps.
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=${REPS:-10} SIZE=${SIZE:-67108864} RATE_UP=100 RATE_DOWN=100 OUT=${OUT:-/results/matrix}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=${REPS:-10} SIZE=${SIZE:-67108864} RATE_UP=100 RATE_DOWN=100 OUT=${OUT:-/results/matrix}
 mkdir -p $OUT
 run() { local label=$1; shift; env "$@" /opt/sweep.sh "$label"; }
 for buf in 2 4 8; do

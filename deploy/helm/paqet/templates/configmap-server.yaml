@@ -27,11 +27,18 @@ data:
         block: aes-128-gcm
         key_file: "/etc/paqet/secrets/{{ .Values.server.kcpKeyFile }}"
         replay_guard: true
+      tls:
+        enabled: true
+        cert_file: /etc/paqet/transport-tls/tls.crt
+        key_file: /etc/paqet/transport-tls/tls.key
     security:
       strict: true
     accounts:
       enabled: true
       require: true
+{{- if .Values.server.runtimeAccounts.enabled }}
+      state_dir: /var/lib/paqet
+{{- else }}
       list:
 {{- range .Values.server.accounts }}
         - id: {{ .id | quote }}
@@ -51,6 +58,14 @@ data:
             - {{ . | quote }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.nodeApi.enabled }}
+    node_api:
+      listen: "0.0.0.0:{{ .Values.nodeApi.port }}"
+      cert_file: /etc/paqet/node-api/tls.crt
+      key_file: /etc/paqet/node-api/tls.key
+      token_file: /etc/paqet/node-api/token
 {{- end }}
     exits:
 {{- range .Values.server.exits }}

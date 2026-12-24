@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Sender pacing (network.pace_mbps) vs unpaced no-CC: goodput, retransmits, shaper drops. rtt=200, download, 6 reps.
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=${REPS:-6} SIZE=${SIZE:-50331648} OUT=${OUT:-/results/pace}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=${REPS:-6} SIZE=${SIZE:-50331648} OUT=${OUT:-/results/pace}
 mkdir -p $OUT
 run() { local label=$1; shift; env "$@" /opt/sweep.sh "$label"; }
 B="STREAMBUF=4194304 SMUXBUF=8388608"

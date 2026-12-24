@@ -8,7 +8,7 @@ metadata:
     {{- include "paqet.labels" . | nindent 4 }}
     app.kubernetes.io/component: client
 spec:
-  replicas: {{ .Values.client.replicas }}
+  replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -17,12 +17,14 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      {{- include "paqet.clientSelectorLabels" . | nindent 6 }}
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: client
   template:
     metadata:
       labels:
         {{- include "paqet.labels" . | nindent 8 }}
         app.kubernetes.io/component: client
+        paqet.io/transport-client: "true"
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap-client.yaml") . | sha256sum }}
         {{- with .Values.client.podAnnotations }}
@@ -31,111 +33,46 @@ spec:
     spec:
       serviceAccountName: {{ include "paqet.serviceAccountName" . }}
       automountServiceAccountToken: false
+      enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       terminationGracePeriodSeconds: {{ .Values.client.terminationGracePeriodSeconds }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        fsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: paqet
           image: {{ include "paqet.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["run", "-c", "/etc/paqet/config.yaml"]
           ports:
             - name: health
               containerPort: {{ .Values.client.healthPort }}
               protocol: TCP
           env:
-            - name: PAQET_INTERFACE
-              value: {{ .Values.client.interface | quote }}
-            - name: PAQET_CONFIG
-              value: /run/paqet/config.yaml
-            - name: PAQET_CONFIG_TEMPLATE
-              value: /etc/paqet/config.yaml.tmpl
-            - name: PAQET_ROLE
-              value: "client"
-            - name: PAQET_RAW_PORT
-              value: "{{ .Values.server.port }}"
+            {{- include "paqet.clientEnv" . | nindent 12 }}
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-              add:
-                {{- toYaml .Values.client.capabilities.add | nindent 16 }}
+            {{- include "paqet.transportSecurity" (dict "root" . "role" .Values.client) | nindent 12 }}
           startupProbe:
             httpGet: {path: /livez, port: health}
             failureThreshold: {{ .Values.probes.startupFailureThreshold }}
             periodSeconds: {{ .Values.probes.startupPeriodSeconds }}
+          # /readyz on purpose: see probes.clientLivenessFailureThreshold.
           livenessProbe:
-            httpGet: {path: /livez, port: health}
+            httpGet: {path: /readyz, port: health}
             periodSeconds: {{ .Values.probes.livenessPeriodSeconds }}
+            failureThreshold: {{ .Values.probes.clientLivenessFailureThreshold }}
           readinessProbe:
             httpGet: {path: /readyz, port: health}
             periodSeconds: {{ .Values.probes.readinessPeriodSeconds }}
           resources:
             {{- toYaml .Values.client.resources | nindent 12 }}
           volumeMounts:
-            - name: config
-              mountPath: /etc/paqet/config.yaml.tmpl
-              subPath: config.yaml.tmpl
-              readOnly: true
-            - name: secrets
-              mountPath: /etc/paqet/secrets
-              readOnly: true
-            - name: run
-              mountPath: /run/paqet
-            - name: tmp
-              mountPath: /tmp
+            {{- include "paqet.clientMounts" . | nindent 12 }}
         {{- if .Values.metricsRelay.enabled }}
-        - name: metrics-relay
-          image: {{ include "paqet.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/usr/bin/socat"]
-          args:
-            - "TCP-LISTEN:{{ .Values.client.metricsRelayPort }},fork,reuseaddr"
-            - "TCP:127.0.0.1:{{ .Values.client.metricsPort }}"
-          ports:
-            - name: metrics
-              containerPort: {{ .Values.client.metricsRelayPort }}
-              protocol: TCP
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            {{- toYaml .Values.metricsRelay.resources | nindent 12 }}
+        {{- include "paqet.metricsRelayContainer" (dict "root" . "role" .Values.client) | nindent 8 }}
         {{- end }}
       volumes:
-        - name: config
-          configMap:
-            name: {{ include "paqet.clientName" . }}-config
-        - name: secrets
-          secret:
-            secretName: {{ .Values.client.secretName }}
-            defaultMode: 0444
-        - name: run
-          emptyDir: {}
-        - name: tmp
-          emptyDir: {}
-      {{- with .Values.client.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.client.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.client.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- include "paqet.clientVolumes" . | nindent 8 }}
+      {{- include "paqet.scheduling" .Values.client | nindent 6 }}
 {{- end }}

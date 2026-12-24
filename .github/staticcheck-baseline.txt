@@ -1,0 +1,10 @@
+# Pre-existing findings, one per line: file | check | message. Do not add entries for new code.
+cmd/dump/dump.go | U1000 | var iface is unused
+cmd/dump/dump.go | U1000 | var port is unused
+cmd/dump/dump.go | U1000 | var promisc is unused
+cmd/dump/dump.go | U1000 | var snaplen is unused
+internal/client/pool.go | U1000 | var pingTimeout is unused
+internal/server/node_api_test.go | SA1019 | (net/http.Transport).Dial has been deprecated since Go 1.7: Use DialContext instead, which allows the transport to cancel dials as soon as they are no longer needed. If both are set, DialContext takes priority.
+internal/tnet/kcp/bench_test.go | U1000 | field name is unused
+internal/tnet/kcp/kcp.go | SA1019 | (*github.com/xtaci/kcp-go/v5.UDPSession).SetStreamMode is deprecated: toggles the stream mode on/off
+macos/helper/singbox.go | U1000 | func sortedUnique is unused
