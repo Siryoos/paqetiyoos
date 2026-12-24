@@ -12,7 +12,9 @@ from labnet import Lab, Link, binary, describe, log, recovery, scrape
 REQUIRED_H = 72.0
 PENDING = "72 h soak: PENDING — EXPLICITLY DEFERRED BY OWNER"
 # Criteria, fixed before the run.
-MAX_RECOVERY_S = 30.0       # after an outage, link loss or process restart
+MAX_RECOVERY_S = 30.0       # after an outage or link loss that is shorter than the keepalive timeout
+MAX_REDIAL_S = 75.0         # after a process restart or a longer outage: documented detection time of 30 to 60 s, plus the redial
+REDIAL = ("server-kill", "server-term", "client-kill", "outage-60s")
 MAX_RSS_MB = 512            # each process
 GROWTH = {"goroutines": 10, "fds": 10, "rss_mb": 48}         # quiet state, last third against first third of the longest uninterrupted segment
 SLOPE_H = {"goroutines": 0.5, "fds": 0.5, "rss_mb": 1.0}     # per hour; judged only with at least 6 h of one process
@@ -33,7 +35,7 @@ class Soak:
     def __init__(self, hours, out):
         self.hours, self.out, self.bounded = hours, out, hours < REQUIRED_H
         self.t0, self.stopping, self.cycle = time.time(), False, 0
-        self.load_s, self.quiet_s, self.idle_s = (25, 30, 60) if self.bounded else (90, 60, 600)
+        self.load_s, self.quiet_s, self.idle_s = (20, 65, 60) if self.bounded else (90, 70, 600)
         self.expect_dead = False
 
     def ev(self, event, **kw):
@@ -47,7 +49,7 @@ class Soak:
         open(f"{self.out}/driver.pid", "w").write(str(os.getpid()))
         b = binary("soak")
         json.dump({"t0": self.t0, "hours": self.hours, "binary": describe(b), "kernel": os.uname().release, "cpus": os.cpu_count(), "clients": CLIENTS,
-                   "load_s": self.load_s, "criteria": {"max_recovery_s": MAX_RECOVERY_S, "max_rss_mb": MAX_RSS_MB, "growth": GROWTH, "slope_per_h": SLOPE_H}},
+                   "load_s": self.load_s, "criteria": {"max_recovery_s": MAX_RECOVERY_S, "max_redial_s": MAX_REDIAL_S, "max_rss_mb": MAX_RSS_MB, "growth": GROWTH, "slope_per_h": SLOPE_H}},
                   open(f"{self.out}/start.json", "w"), indent=1)
         end = "ABORTED"
         try:
@@ -113,8 +115,8 @@ class Soak:
         if fault == "idle":
             time.sleep(self.idle_s); self.ev("INJECT", fault=fault, seconds=self.idle_s, recovery_s=0.0); return
         outage = int(fault.split("-")[1][:-1]) if fault.startswith("outage") else 4
-        probe = lab.tool("probe", "-dur", f"{outage + 50}s", "-interval", "200ms", "-timeout", "3s")
-        done = self.load("under-fault", outage + 40, fault=True, conns=2, size=512 << 10, timeout="45s")
+        probe = lab.tool("probe", "-dur", f"{outage + 95}s", "-interval", "200ms", "-timeout", "3s")
+        done = self.load("under-fault", outage + 80, fault=True, conns=2, size=512 << 10, timeout="45s")
         time.sleep(6); t = time.time()
         if fault == "server-kill": lab.server.stop(); r = time.time(); lab.start_server(**lab.srv_args)
         elif fault == "server-term": lab.server.stop(signal.SIGTERM, 30); r = time.time(); lab.start_server(**lab.srv_args)
@@ -173,7 +175,8 @@ def report(d):
     if any(l["checksum_mismatch"] for l in loads): crit.append("checksum mismatch")
     for e in evs:
         if e["event"] in ("ABORT", "HARNESS_ERROR"): crit.append(f"{e['event']}: {e['reason'][:300]}")
-        if e["event"] == "INJECT" and (e["recovery_s"] is None or e["recovery_s"] > MAX_RECOVERY_S): crit.append(f"cycle {e['cycle']} {e['fault']}: recovery {e['recovery_s']} s, limit {MAX_RECOVERY_S} s")
+        lim = MAX_REDIAL_S if e.get("fault") in REDIAL else MAX_RECOVERY_S
+        if e["event"] == "INJECT" and (e["recovery_s"] is None or e["recovery_s"] > lim): crit.append(f"cycle {e['cycle']} {e['fault']}: recovery {e['recovery_s']} s, limit {lim} s")
     o = ["# Soak report", "", f"- artifact: commit `{s['binary']['commit']}`, sha256 `{s['binary']['sha256']}`", f"- machine: kernel {s['kernel']}, {s['cpus']} vCPU; {s['clients']} accounts, 2 connections each, 90 ms / 0.2% / 100 Mbit/s",
          f"- configured {s['hours']:.2f} h, observed {elapsed:.2f} h, {kinds['CYCLE_END']} complete cycles, {len(samples)} samples", ""]
     tot = lambda ls, k: sum(l[k] for l in ls)

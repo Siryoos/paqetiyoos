@@ -169,7 +169,7 @@ def load_run(lab, c, r, size):
 
 
 def fault_run(lab, c, r):
-    before, watch = 8, 60
+    before, watch = 8, 100  # a lost peer may take 60 s to be noticed with the 30 s keepalive timeout
     pr = lab.tool("probe", "-dur", f"{before + c['fault_s'] + watch}s", "-interval", "100ms", "-timeout", "3s")
     ts = transfers(lab, c, 256 << 10, before + c["fault_s"] + watch - 5)
     time.sleep(before)

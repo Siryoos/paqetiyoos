@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2094,SC2329 # SHA256SUMS is excluded from its own input; cleanup runs from the trap
 # Soak driver entry point: verifies the artifact, applies the resource budget, runs soak72.py, always cleans up and
 # always writes a report. See docs/production/SOAK-72H.md for the invocation on a remote host.
 #
@@ -9,7 +10,7 @@
 # Budget (environment): SOAK_MEM_MAX=6G SOAK_CPU_QUOTA=400% SOAK_EVIDENCE_MB=2048 SOAK_MIN_FREE_MB=2048
 set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
-usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   report) exec python3 "$D/soak72.py" report "${1:?DIR}" ;;

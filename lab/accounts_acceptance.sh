@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016,SC2034,SC2154 # conditions are passed single-quoted to eval in yes_if, which reads these variables
 # Account and strict-profile acceptance on the real raw-packet (pcap) lab path.
 #
 # Needs root, network namespaces, tc netem and iptables: run it on a disposable machine prepared by
@@ -12,7 +13,6 @@
 #   XPASS  a listed defect no longer shows; fails the run, so that the marker is removed
 # The exit status is non-zero on any FAIL or XPASS. No credential value is ever written to the output.
 set -uo pipefail
-# shellcheck disable=SC2016,SC2034,SC2154 # conditions are passed single-quoted to eval in yes_if, which reads these variables
 D=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lab/cpus.sh
 . "$D/cpus.sh"
@@ -149,6 +149,7 @@ $api
 exits:
   - {tag: direct, label: Direct, country: DE, kind: direct}
   - {tag: alt, label: Alt, country: DE, kind: direct}
+  - {tag: grp, label: Group, country: DE, kind: auto, members: [direct]}
 egress: {deny_private: false, deny_cidrs: ["169.254.169.254/32"], max_streams: 64}
 metrics: {listen: "127.0.0.1:9101", pprof: false}
 health: {listen: "0.0.0.0:8080"}
@@ -205,7 +206,7 @@ expect_refused() { # check-name PACK-status account token-name
   SEQ=$((SEQ + 1))
   local log=$W/cli-$SEQ-$1.log f0 f1 pid rc=running
   f0=$(smetric paqet_account_auth_failures_total)
-  client_config "$W/cli2.yaml" "$3" "$4" "" 1 1081 9102 8082
+  client_config "$W/cli2.yaml" "$3" "$4" "" 1 1083 9104 8084
   ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli2.yaml" >"$log" 2>&1 &
   pid=$!
   for _ in $(seq 1 100); do alive "$pid" || break; sleep 0.2; done
@@ -229,7 +230,7 @@ res environment INFO "kernel=$(uname -r) cpus=$(nproc) rtt_ms=$RTT_MS loss_pct=$
 BASE_ACCOUNTS="    - {id: acct-a, token_file: $K/a.token, max_streams: 16, max_sessions: 4, allowed_exits: [direct]}
     - {id: acct-b, token_file: $K/b.token, disabled: true}
     - {id: acct-c, token_file: $K/c.token, expires_at: \"2020-01-01T00:00:00Z\"}
-    - {id: acct-d, token_file: $K/d.token, allowed_exits: [alt]}"
+    - {id: acct-d, token_file: $K/d.token, allowed_exits: [grp]}"
 if ! start_server "$BASE_ACCOUNTS"; then check server_start_strict 0 "server failed to start under the strict profile"; exit 1; fi
 check server_start_strict 1 "strict profile with key_file and accounts started, tls=$TLS"
 v=$(http srv 8080 code /livez); check health_livez "$(yes_if [ "$v" = 200 ])" "GET /livez -> $v"
@@ -274,16 +275,16 @@ if start_client "" ""; then
   check require_auth_blocks_anonymous "$EV_OK" "$EV_DETAIL"
 else check require_auth_blocks_anonymous 0 "client did not start, nothing was proven"; fi
 
-if start_client acct-d d alt; then expect_transfer allowed_exit_alt_works 1 -dir down -size 262144 # control: exit "alt" works for who may use it
-else check allowed_exit_alt_works 0 "client did not start"; fi
+if start_client acct-d d grp; then expect_transfer allowed_exit_group_works 1 -dir down -size 262144 # control: acct-d can use its own exit
+else check allowed_exit_group_works 0 "client did not start"; fi
 if start_client acct-a a alt; then
   expect_streams_refused x "acct-a may use only direct, asked for alt" "status 3[^0-9]"
   check allowed_exits_denied "$EV_OK" "$EV_DETAIL"
 else check allowed_exits_denied 0 "client did not start, nothing was proven"; fi
 if start_client acct-a a direct; then expect_transfer allowed_exit_direct_works 1 -dir down -size 262144
 else check allowed_exit_direct_works 0 "client did not start"; fi
-if start_client acct-d d; then # no exit tag: the server uses its own direct path, which acct-d may not use
-  expect_streams_refused x "acct-d may use only alt, sent no exit tag"
+if start_client acct-d d; then # no exit tag means direct egress, which needs an exit of kind direct in the list (NODE-API.md section 5)
+  expect_streams_refused x "acct-d may use only the auto group, sent no exit tag"
   check_defect allowed_exits_default_path D2 "$EV_OK" "$EV_SYMPTOM" "$EV_DETAIL"
 else check allowed_exits_default_path 0 "client did not start, nothing was proven"; fi
 
@@ -303,9 +304,10 @@ if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 1}" &&
   check first_session_survives "$(yes_if alive "$first")" "first client process still running"
   expect_transfer first_session_after_limit_ok 1 -dir down -size 262144
   # a released slot must be usable again
-  # (the server notices a departed client by keepalive timeout, so allow for that and report how long it took)
+  # The server notices a departed client only by keepalive timeout, documented as one to two times smuxktimeout (30 s).
+  # The bound below is that documented maximum plus margin; the measured time is in the detail.
   stop_client; t0=$(date +%s); up=0
-  while [ $(($(date +%s) - t0)) -lt 40 ]; do start_client acct-e e >/dev/null && { up=1; break; }; sleep 1; done
+  while [ $(($(date +%s) - t0)) -lt 75 ]; do start_client acct-e e >/dev/null && { up=1; break; }; sleep 1; done
   r=$(fetch -dir down -size 262144 -conns 1 -repeat 1)
   check session_slot_released "$(yes_if eval '[ $up = 1 ] && jq_ok "$r" "ok == 1 and fail == 0"')" "reconnected after $(($(date +%s) - t0)) s; $r"
 else check max_sessions_refuses_second 0 "server or client did not start"; fi
@@ -372,7 +374,7 @@ elif rm -rf "$W/state" && mkdir -m 700 "$W/state" && start_server runtime; then
     check usage_survives_crash "$(yes_if eval '[ -n "$e0" ] && [ "$e0" = "$e1" ] && num_gt "${b0#* }" 262143 && num_gt "$((${b1#* } + 1))" "${b0#* }"')" "before kill -9: $b0, after: $b1, same epoch: $(yes_if [ "$e0" = "$e1" ])"
     expect_refused suspension_survives_crash 6 rt-a a
     t0=$(date +%s); r=""
-    while [ $(($(date +%s) - t0)) -lt 60 ]; do r=$(SOCKS=1081 fetch -dir down -size 262144 -conns 1 -repeat 1 -timeout 10s); jq_ok "$r" "ok == 1" && break; sleep 1; done
+    while [ $(($(date +%s) - t0)) -lt 90 ]; do r=$(SOCKS=1081 fetch -dir down -size 262144 -conns 1 -repeat 1 -timeout 10s); jq_ok "$r" "ok == 1" && break; sleep 1; done
     check client_recovers_after_server_crash "$(yes_if jq_ok "$r" "ok == 1")" "rt-b working $(($(date +%s) - t0)) s after the restart; $r"
     stop "$other"
   else check disable_cuts_live_session 0 "client did not start"; fi

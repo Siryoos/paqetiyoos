@@ -472,7 +472,6 @@ func udpGen(target string, n, size, pps int, dur time.Duration) {
 	if err != nil {
 		panic(err)
 	}
-	type rec struct{ rtt float64 }
 	var mu sync.Mutex
 	var rtts []float64
 	var got, dup, reord, bad, big int64
