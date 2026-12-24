@@ -42,7 +42,7 @@ jobs:
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
             - name: Mark repo as safe
-              run: git config --global --add safe.directory $GITHUB_WORKSPACE
+              run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
             - name: Get tag or commit
               id: ref_id
@@ -55,7 +55,7 @@ jobs:
                     REF_ID=$(git rev-parse --short HEAD)
                     echo "No tag detected. Using commit hash: $REF_ID"
                   fi
-                  echo "ref=$REF_ID" >> $GITHUB_OUTPUT
+                  echo "ref=$REF_ID" >> "$GITHUB_OUTPUT"
 
             - name: Build
               run: |
@@ -64,9 +64,9 @@ jobs:
                   export GOOS=linux 
                   export GOARCH=${{ matrix.goarch }}
                   export VERSION=${{ steps.ref_id.outputs.ref }}
-                  export GIT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "unknown")
-                  export GIT_TAG=$(git describe --tags --exact-match 2>/dev/null || echo "unknown")
-                  export BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+                  GIT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "unknown"); export GIT_COMMIT
+                  GIT_TAG=$(git describe --tags --exact-match 2>/dev/null || echo "unknown"); export GIT_TAG
+                  BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC'); export BUILD_TIME
 
                   # Set the C compiler for cross-compilation
                   if [ "$GOARCH" = "arm64" ]; then

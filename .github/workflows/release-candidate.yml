@@ -13,7 +13,9 @@ on:
     paths:
       - ".github/workflows/release-candidate.yml"
       - ".github/workflows/build-binaries.yml"
-      - ".github/scripts/**"
+      - ".github/scripts/build-linux.sh"
+      - ".github/scripts/stamp.sh"
+      - ".github/scripts/pack.sh"
 
 permissions:
   contents: read

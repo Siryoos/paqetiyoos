@@ -64,9 +64,9 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: |
           bin="$RUNNER_TEMP/out/$NAME"
-          file "$bin" | tee /dev/stderr | grep -q "statically linked"
+          kind=$(file "$bin"); echo "$kind"; grep -q "statically linked" <<<"$kind"
           grep -qaF "$GIT_COMMIT" "$bin"
-          if [ "$GOARCH" = amd64 ]; then "$bin" version | tee /dev/stderr | grep -qF "$VERSION"; fi
+          if [ "$GOARCH" = amd64 ]; then v=$("$bin" version); echo "$v"; grep -qF "$VERSION" <<<"$v"; fi
           .github/scripts/pack.sh "$bin" "dist/paqet-linux-${NAME##*_}-$VERSION.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -103,7 +103,7 @@ jobs:
             grep -qaF "$GIT_COMMIT" "paqet_darwin_$arch"
             .github/scripts/pack.sh "paqet_darwin_$arch" "dist/paqet-darwin-$arch-$VERSION.tar.gz"
           done
-          "./paqet_darwin_$(go env GOHOSTARCH)" version | tee /dev/stderr | grep -qF "$VERSION"
+          v=$("./paqet_darwin_$(go env GOHOSTARCH)" version); echo "$v"; grep -qF "$VERSION" <<<"$v"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paqet-darwin

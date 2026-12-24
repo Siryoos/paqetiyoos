@@ -72,18 +72,15 @@ jobs:
           check-latest: true # the preinstalled patch release lags behind security fixes
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpcap-dev
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-      - name: Review dependency changes (pull request)
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
-        with:
-          fail-on-severity: high
-      - name: Review dependency changes (branch against master)
-        if: github.event_name == 'push' && github.ref != 'refs/heads/master'
-        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
-        with:
-          fail-on-severity: high
-          base-ref: master
-          head-ref: ${{ github.sha }}
+      - name: Dependency review
+        # actions/dependency-review-action needs the repository's dependency graph, which is switched off (a repository
+        # setting of the owner). This lists the module changes against master and scans what the tree pins now.
+        run: |
+          git fetch -q --depth 1 origin master
+          { echo "### Module changes against master"; echo; echo '```diff'; git diff -U0 FETCH_HEAD HEAD -- go.mod | grep -E '^[+-]\s' || echo "none"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          .github/scripts/get-tool.sh grype
+          mkdir "$RUNNER_TEMP/mods" && cp go.mod go.sum "$RUNNER_TEMP/mods/"
+          "$RUNNER_TEMP/tools/grype" "dir:$RUNNER_TEMP/mods" --only-fixed --fail-on high
 
   perf-gate:
     # New defaults must keep beating the previous release's defaults (relative, same runner, best of 3).
@@ -167,7 +164,7 @@ jobs:
           done
           sha256sum "$RUNNER_TEMP"/{first,second}/paqet
           cmp "$RUNNER_TEMP/first/paqet" "$RUNNER_TEMP/second/paqet"
-          "$RUNNER_TEMP/first/paqet" version | tee /dev/stderr | grep -qF "$GITHUB_SHA"
+          v=$("$RUNNER_TEMP/first/paqet" version); echo "$v"; grep -qF "$GITHUB_SHA" <<<"$v"
           mkdir out && cp "$RUNNER_TEMP/first/paqet" out/
       - name: SBOM and checksums
         run: |
@@ -180,6 +177,25 @@ jobs:
           name: paqet-linux-amd64
           path: out/*
           retention-days: 14
+
+  windows:
+    # gopacket loads wpcap.dll at run time on Windows, so this cross-compiles without a C toolchain.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GOOS: windows
+      GOARCH: amd64
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - run: go build -trimpath -o paqet.exe ./cmd
+      - run: go vet ./cmd/... ./internal/...
 
   lab-binaries:
     uses: ./.github/workflows/lab-build.yml
