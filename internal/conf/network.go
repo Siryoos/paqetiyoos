@@ -22,9 +22,13 @@ type Network struct {
 	TCP        TCP    `yaml:"tcp"`
 	// PaceMbps > 0 caps and spreads this host's outgoing frames (all peers combined). Opt-in; set it at or
 	// just under the real bottleneck rate to avoid queue build-up and spurious retransmits (see docs).
-	PaceMbps  int            `yaml:"pace_mbps"`
-	Interface *net.Interface `yaml:"-"`
-	Port      int            `yaml:"-"`
+	PaceMbps int `yaml:"pace_mbps"`
+	// AutoDetect (client) looks the interface, address and gateway up again for
+	// every connection and reconnects when they change. The configured values
+	// are then only what the import found.
+	AutoDetect bool           `yaml:"auto_detect"`
+	Interface  *net.Interface `yaml:"-"`
+	Port       int            `yaml:"-"`
 }
 
 func (n *Network) setDefaults(role string) {
@@ -41,11 +45,11 @@ func (n *Network) validate() []error {
 	if n.Interface_ == "" {
 		errors = append(errors, fmt.Errorf("network interface is required"))
 	}
-	if len(n.Interface_) > 15 {
+	if len(n.Interface_) > 15 && runtime.GOOS != "windows" { // Windows aliases are longer; the capture device is the GUID
 		errors = append(errors, fmt.Errorf("network interface name too long (max 15 characters): '%s'", n.Interface_))
 	}
 	lIface, err := net.InterfaceByName(n.Interface_)
-	if err != nil {
+	if err != nil && !n.AutoDetect { // an unplugged adapter is not a configuration error then
 		errors = append(errors, fmt.Errorf("failed to find network interface %s: %v", n.Interface_, err))
 	}
 	n.Interface = lIface

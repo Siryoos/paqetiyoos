@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"paqet/internal/secretfile"
 )
 
 // ValidAccountID reports whether id has the account id syntax.
@@ -58,6 +60,9 @@ type ClientAccount struct {
 	ID        string `yaml:"id"`
 	Token     string `yaml:"token"`
 	TokenFile string `yaml:"token_file"`
+	// ExpiresAt is what the profile said when it was issued (RFC 3339). It is
+	// only shown to the user; the server decides.
+	ExpiresAt string `yaml:"expires_at"`
 }
 
 func (c *Conf) validateAccounts() []error {
@@ -167,11 +172,11 @@ func (c *Conf) validateAccounts() []error {
 			errs = append(errs, fmt.Errorf("account: set only one of token or token_file"))
 		}
 		if ca.TokenFile != "" {
-			b, err := os.ReadFile(ca.TokenFile)
+			tok, err := secretfile.Read(ca.TokenFile)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("account.token_file unreadable: %v", err))
 			} else {
-				ca.Token = strings.TrimSpace(string(b))
+				ca.Token = tok
 			}
 		}
 		if len(ca.Token) > 255 {

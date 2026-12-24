@@ -3,12 +3,12 @@ package conf
 import (
 	"crypto/tls"
 	"fmt"
-	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/xtaci/kcp-go/v5"
+
+	"paqet/internal/secretfile"
 )
 
 type KCP struct {
@@ -144,11 +144,11 @@ func (k *KCP) validate() []error {
 		errors = append(errors, fmt.Errorf("set only one of KCP key or key_file"))
 	}
 	if k.KeyFile != "" {
-		b, err := os.ReadFile(k.KeyFile)
+		key, err := secretfile.Read(k.KeyFile)
 		if err != nil {
 			errors = append(errors, fmt.Errorf("KCP key_file unreadable: %v", err))
 		} else {
-			k.Key = strings.TrimSpace(string(b))
+			k.Key = key
 		}
 	}
 	if !slices.Contains([]string{"none", "null"}, k.Block_) && len(k.Key) == 0 {

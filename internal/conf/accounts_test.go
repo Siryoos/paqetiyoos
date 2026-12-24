@@ -3,6 +3,7 @@ package conf
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,7 +172,7 @@ role: server
 listen:
   addr: "127.0.0.1:9999"
 network:
-  interface: "lo"
+  interface: "` + loopbackName(t) + `"
   ipv4:
     addr: "127.0.0.1:0"
     router_mac: "00:11:22:33:44:55"
@@ -211,4 +212,15 @@ health:
 	if cfg.Transport.KCP.Block == nil || cfg.Transport.KCP.TLS == nil || !cfg.Accounts.Enabled || !cfg.Accounts.List[0].HashSet {
 		t.Fatalf("runtime fields missing: %+v", cfg)
 	}
+}
+
+func loopbackName(t *testing.T) string {
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagLoopback != 0 {
+			return i.Name
+		}
+	}
+	t.Skip("no loopback interface")
+	return ""
 }
