@@ -336,7 +336,9 @@ def main():
         n = reconnects(status())
         sh("ip", "-n", "cli", "link", "set", "c0", "down"); sh("ip", "-n", "cli", "route", "replace", "default", "via", "10.2.0.1")
         ok, d, s = state("connected", 40, lambda s: reconnects(s) > n)
-        res("follows_network_change", ok and "network has changed" in client_log(), d + "; other interface, address and gateway"); moves("transfer_after_network_change")
+        # The session can come back before the uplink watcher's next tick logs the change.
+        noticed = until(lambda: "network has changed" in client_log(), 20)
+        res("follows_network_change", ok and bool(noticed), d + "; other interface, address and gateway"); moves("transfer_after_network_change")
         sh("ip", "-n", "cli", "link", "set", "c1", "down")
         ok, d, _ = state("offline", 40); res("offline_shown", ok, d)
         sh("ip", "-n", "cli", "link", "set", "c1", "up"); sh("ip", "-n", "cli", "route", "replace", "default", "via", "10.2.0.1")
