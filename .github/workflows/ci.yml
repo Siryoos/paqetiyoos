@@ -28,6 +28,7 @@ jobs:
         run: |
           go mod verify
           go mod tidy -diff
+          .github/scripts/vendored.sh
       - run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - run: go vet ./...
       - name: staticcheck
@@ -165,10 +166,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
-        with:
-          path: .
-          version: 3.100.1 # the scanner image; without this the action runs "latest"
+      - run: .github/scripts/secrets.sh
 
   build:
     # Reproducible: two builds from different directories with separate, empty caches must be byte-identical.

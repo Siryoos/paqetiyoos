@@ -1,0 +1,2 @@
+# Findings of .github/scripts/secrets.sh that are not secrets, one exact commit:file:detector:line each. Look at the
+# value before you add a line, and say here what it is. If it is a secret, revoke it instead.
