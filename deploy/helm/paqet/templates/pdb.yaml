@@ -8,8 +8,9 @@ metadata:
     {{- include "paqet.labels" . | nindent 4 }}
     app.kubernetes.io/component: server
 spec:
-  minAvailable: {{ .Values.pdb.minAvailable }}
+  maxUnavailable: {{ .Values.pdb.maxUnavailable }}
   selector:
     matchLabels:
-      {{- include "paqet.serverSelectorLabels" . | nindent 6 }}
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: server
 {{- end }}

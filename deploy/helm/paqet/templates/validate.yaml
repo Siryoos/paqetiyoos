@@ -1,0 +1,17 @@
+{{- if .Values.nodeApi.enabled }}
+{{- if not .Values.server.runtimeAccounts.enabled }}
+{{- fail "nodeApi.enabled requires server.runtimeAccounts.enabled" }}
+{{- end }}
+{{- end }}
+{{- if and .Values.server.runtimeAccounts.enabled .Values.server.accounts }}
+{{- fail "server.runtimeAccounts.enabled excludes server.accounts (set accounts: [])" }}
+{{- end }}
+{{- if and .Values.transportTLS.enabled (eq (include "paqet.needsClientConfig" .) "true") (not .Values.transportTLS.serverSPKISHA256) }}
+{{- fail "transportTLS.enabled needs transportTLS.serverSPKISHA256 for the client" }}
+{{- end }}
+{{- if not (has .Values.testJob.mode (list "tunnel" "direct")) }}
+{{- fail "testJob.mode must be tunnel or direct" }}
+{{- end }}
+{{- if and .Values.testJob.enabled (not .Values.testServer.enabled) }}
+{{- fail "testJob.enabled requires testServer.enabled" }}
+{{- end }}

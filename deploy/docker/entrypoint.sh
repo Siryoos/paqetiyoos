@@ -10,6 +10,12 @@ set -eu
 TEMPLATE="${PAQET_CONFIG_TEMPLATE:-/etc/paqet/config.yaml.tmpl}"
 OUT="${PAQET_CONFIG:-/run/paqet/config.yaml}"
 
+# MAC of a neighbour on $IFACE. The column depends on the iproute2 invocation
+# (`dev X` is omitted from the output when filtered on), so search for it.
+neigh_mac() {
+    ip -4 neigh show "$1" dev "$IFACE" 2>/dev/null |
+        awk '{for (i = 1; i < NF; i++) if ($i == "lladdr") {print $(i + 1); exit}}'
+}
 
 # Optional pod-local kernel interference suppression. Runs strictly inside the
 # container network namespace (never host): both sides use forged TCP frames
@@ -52,10 +58,13 @@ if [ -f "$TEMPLATE" ]; then
         GW="$(ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}')"
         if [ -n "$GW" ]; then
             # Resolve the gateway MAC inside the pod netns. ARP may need a probe.
-            ROUTER_MAC="$(ip neigh show "$GW" dev "$IFACE" 2>/dev/null | awk '{print $5; exit}')"
-            if [ -z "$ROUTER_MAC" ] || [ "$ROUTER_MAC" = "(incomplete)" ]; then
-                ping -c 1 -W 1 "$GW" >/dev/null 2>&1 || true
-                ROUTER_MAC="$(ip neigh show "$GW" dev "$IFACE" 2>/dev/null | awk '{print $5; exit}')"
+            ROUTER_MAC="$(neigh_mac "$GW")"
+            if [ -z "$ROUTER_MAC" ]; then
+                # Any packet to the gateway triggers ARP; the reply does not matter.
+                # Not ping: it has file capabilities and cannot be executed when
+                # NET_RAW is not granted.
+                timeout 2 socat -u /dev/null "TCP4:$GW:9,connect-timeout=1" >/dev/null 2>&1 || true
+                ROUTER_MAC="$(neigh_mac "$GW")"
             fi
         fi
     fi

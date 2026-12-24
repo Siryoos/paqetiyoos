@@ -1,81 +1,166 @@
+# Every alert carries severity, owner, a runbook and the condition under which it
+# clears. Tests: paqet-alerts_test.yml. Metric names: check-metrics.py.
 groups:
   - name: paqet
     rules:
-      - alert: PaqetSessionNotHealthy
-        expr: max by (instance, session) (paqet_session_state) > 0
-        for: 5m
-        labels: {severity: warning}
-        annotations: {summary: "paqet session {{ $labels.session }} on {{ $labels.instance }} not healthy for 5m"}
-      - alert: PaqetAllSessionsFailed
-        expr: min by (instance) (paqet_session_state) >= 3
+      - alert: PaqetTargetDown
+        expr: 'up{job=~".*paqet.*"} == 0'
+        for: 3m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "paqet metrics endpoint on {{ $labels.instance }} cannot be scraped (process down or not started)"
+          recovery: "the endpoint answers one scrape"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettargetdown"
+      - alert: PaqetMetricsAbsent
+        expr: absent(paqet_goroutines)
+        for: 10m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "no paqet process is reporting metrics at all"
+          recovery: "any paqet target is scraped again"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetmetricsabsent"
+      - alert: PaqetRestartLoop
+        expr: resets(paqet_process_uptime_seconds[30m]) > 3
+        for: 1m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "paqet on {{ $labels.instance }} restarted more than 3 times in 30m"
+          recovery: "3 or fewer restarts in the last 30m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetrestartloop"
+      - alert: PaqetServerNotReady
+        expr: '(paqet_server_ready == 0) and on(job, instance) (paqet_process_uptime_seconds > 120)'
         for: 2m
-        labels: {severity: critical}
-        annotations: {summary: "all paqet sessions failed on {{ $labels.instance }} (tunnel down)"}
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "paqet server is not ready on {{ $labels.instance }}"
+          recovery: "paqet_server_ready is 1"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetservernotready"
+      - alert: PaqetClientNotReady
+        expr: '(paqet_client_ready == 0) and on(job, instance) (paqet_process_uptime_seconds > 120)'
+        for: 2m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "paqet client has no usable transport session on {{ $labels.instance }}"
+          recovery: "paqet_client_ready is 1"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetclientnotready"
+      - alert: PaqetSessionNotHealthy
+        expr: max by (job, instance, session) (paqet_session_state) > 0
+        for: 5m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "paqet session {{ $labels.session }} on {{ $labels.instance }} is not healthy"
+          recovery: "paqet_session_state is 0"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetsessionnothealthy"
+      - alert: PaqetAllSessionsFailed
+        # A failed session is reported as 2 (recovering) while it redials, so 3 alone is never sustained.
+        expr: min by (job, instance) (paqet_session_state) >= 2
+        for: 2m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "every paqet session on {{ $labels.instance }} is recovering or failed (tunnel down)"
+          recovery: "one session is healthy or degraded"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetallsessionsfailed"
       - alert: PaqetStreamsKilled
         expr: increase(paqet_session_streams_killed_total[15m]) > 0
-        labels: {severity: warning}
-        annotations: {summary: "streams were cut by a session replacement on {{ $labels.instance }}"}
+        for: 1m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "streams were cut by a session replacement on {{ $labels.instance }}"
+          recovery: "no stream cut in the last 15m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetstreamskilled"
       - alert: PaqetHighRetransmit
         expr: rate(paqet_kcp_retrans_segs[10m]) / clamp_min(rate(paqet_kcp_out_segs[10m]), 1) > 0.15
         for: 15m
-        labels: {severity: warning}
-        annotations: {summary: "KCP retransmit ratio >15% on {{ $labels.instance }} (lossy path or window overshoot)"}
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "KCP retransmit ratio above 15% on {{ $labels.instance }} (lossy path or window overshoot)"
+          recovery: "ratio at or below 15%"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqethighretransmit"
       - alert: PaqetTxQueueDrops
         expr: rate(paqet_tx_queue_full_dropped_total[5m]) > 1 or rate(paqet_tx_errors_total[5m]) > 0
         for: 10m
-        labels: {severity: warning}
-        annotations: {summary: "packet TX drops/errors on {{ $labels.instance }} (kernel queue or NIC)"}
-      - alert: PaqetCpuNearDE1Limit
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "packet TX drops or errors on {{ $labels.instance }} (kernel queue or NIC)"
+          recovery: "drops at or below 1/s and no errors for 5m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettxqueuedrops"
+      - alert: PaqetCpuHigh
         expr: rate(paqet_process_cpu_seconds_total[5m]) > 1.6
         for: 10m
-        labels: {severity: warning}
-        annotations: {summary: "paqet uses >1.6 cores on {{ $labels.instance }} (DE1 budget is 2 vCPU shared)"}
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "paqet uses more than 1.6 cores on {{ $labels.instance }} (sized for 2 vCPU)"
+          recovery: "usage at or below 1.6 cores"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetcpuhigh"
       - alert: PaqetMemoryHigh
         expr: paqet_process_resident_memory_bytes > 1.2e9
         for: 10m
-        labels: {severity: warning}
-        annotations: {summary: "paqet RSS >1.2 GB on {{ $labels.instance }}"}
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "paqet RSS above 1.2 GB on {{ $labels.instance }}"
+          recovery: "RSS at or below 1.2 GB"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetmemoryhigh"
       - alert: PaqetGoroutineLeak
         expr: deriv(paqet_goroutines[1h]) > 0.05 and avg_over_time(paqet_server_streams_active[1h]) < 5
         for: 2h
-        labels: {severity: warning}
-        annotations: {summary: "goroutines growing steadily with no matching stream load on {{ $labels.instance }}"}
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "goroutines grow steadily without matching stream load on {{ $labels.instance }}"
+          recovery: "growth stops"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetgoroutineleak"
       - alert: PaqetReplayAttempts
         expr: increase(paqet_replay_rejected_sessions_total[1h]) > 3
-        labels: {severity: warning}
-        annotations: {summary: "replayed sessions rejected on {{ $labels.instance }} (possible capture/replay attempt)"}
-      - alert: PaqetServerNotReady
-        expr: (paqet_server_ready == 0) and on(instance) (time() - process_start_time_seconds > 120)
-        for: 2m
-        labels: {severity: critical}
+        for: 1m
+        labels: {severity: warning, owner: platform-transport}
         annotations:
-          summary: "paqet server is not ready on {{ $labels.instance }}"
-          runbook_url: "docs/production/RUNBOOKS.md#paqet-server-not-ready"
-      - alert: PaqetClientNotReady
-        expr: (paqet_client_ready == 0) and on(instance) (time() - process_start_time_seconds > 120)
-        for: 2m
-        labels: {severity: critical}
-        annotations:
-          summary: "paqet client has no usable transport session on {{ $labels.instance }}"
-          runbook_url: "docs/production/RUNBOOKS.md#paqet-client-not-ready"
+          summary: "replayed sessions rejected on {{ $labels.instance }} (possible capture/replay attempt)"
+          recovery: "3 or fewer rejections in the last hour"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetreplayattempts"
       - alert: PaqetAccountAuthFailures
         expr: increase(paqet_account_auth_failures_total[10m]) > 5
         for: 2m
-        labels: {severity: warning}
+        labels: {severity: warning, owner: platform-transport}
         annotations:
           summary: "repeated account authentication failures on {{ $labels.instance }}"
-          runbook_url: "docs/production/RUNBOOKS.md#paqet-account-authentication-failures"
+          recovery: "5 or fewer failures in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountauthfailures"
       - alert: PaqetAccountStreamsRejected
         expr: increase(paqet_account_streams_rejected_total[10m]) > 20
         for: 5m
-        labels: {severity: warning}
+        labels: {severity: warning, owner: platform-transport}
         annotations:
-          summary: "account stream limits or lifecycle rules are rejecting streams on {{ $labels.instance }}"
-          runbook_url: "docs/production/RUNBOOKS.md#paqet-account-stream-rejections"
+          summary: "account limits or lifecycle rules are rejecting streams on {{ $labels.instance }}"
+          recovery: "20 or fewer rejections in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountstreamsrejected"
       - alert: PaqetAccountBandwidthLimited
         expr: increase(paqet_account_bandwidth_limited_total[15m]) > 100
         for: 5m
-        labels: {severity: info}
+        labels: {severity: info, owner: platform-transport}
         annotations:
-          summary: "account bandwidth shaping is actively delaying traffic on {{ $labels.instance }}"
-          runbook_url: "docs/production/RUNBOOKS.md#paqet-account-bandwidth-shaping"
+          summary: "account bandwidth shaping is delaying traffic on {{ $labels.instance }}"
+          recovery: "100 or fewer delays in the last 15m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountbandwidthlimited"
+      - alert: PaqetAccountStateFlushFailing
+        expr: increase(paqet_account_state_flush_failures_total[10m]) > 0
+        for: 1m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "account state cannot be written on {{ $labels.instance }} (usage since the last write would be lost in a crash)"
+          recovery: "no failed write in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountstateflushfailing"
+      - alert: PaqetTLSHandshakeFailures
+        expr: increase(paqet_tls_handshake_failures_total[10m]) > 20
+        for: 5m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "repeated TLS handshake failures on {{ $labels.instance }}"
+          recovery: "20 or fewer failures in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakefailures"
+      - alert: PaqetTLSHandshakesRejected
+        expr: increase(paqet_tls_handshake_rejected_total[10m]) > 0
+        for: 5m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "connections are refused on {{ $labels.instance }} because too many TLS handshakes are in progress"
+          recovery: "none refused in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakesrejected"
