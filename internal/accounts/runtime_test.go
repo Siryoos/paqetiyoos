@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -179,7 +180,7 @@ func TestStateSurvivesRestart(t *testing.T) {
 	if strings.Contains(string(b), `"tok"`) {
 		t.Fatal("plaintext token in the state file")
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, stateFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, stateFile)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("state file mode %v", fi.Mode())
 	}
 

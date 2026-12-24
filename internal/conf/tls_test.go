@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,10 @@ func TestValidateNodeAPIAndStateDir(t *testing.T) {
 	if err := os.WriteFile(short, []byte("short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	unixAbs := "unix:/run/paqet/node.sock"
+	if runtime.GOOS == "windows" {
+		unixAbs = `unix:C:\paqet\node.sock`
+	}
 	for _, tc := range []struct {
 		name string
 		api  NodeAPI
@@ -103,7 +108,7 @@ func TestValidateNodeAPIAndStateDir(t *testing.T) {
 	}{
 		{"off", NodeAPI{}, ""},
 		{"loopback", NodeAPI{Listen: "127.0.0.1:9443", TokenFile: token}, ""},
-		{"unix", NodeAPI{Listen: "unix:/run/paqet/node.sock"}, ""},
+		{"unix", NodeAPI{Listen: unixAbs}, ""},
 		{"remote with TLS", NodeAPI{Listen: "192.0.2.1:9443", TokenFile: token, CertFile: "c", KeyFile: "k"}, ""},
 		{"remote without TLS", NodeAPI{Listen: "192.0.2.1:9443", TokenFile: token}, "non-loopback"},
 		{"wildcard without TLS", NodeAPI{Listen: ":9443", TokenFile: token}, "non-loopback"},

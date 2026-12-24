@@ -181,12 +181,12 @@ transport:
   conn: 1
   kcp:
     block: aes-128-gcm
-    key_file: "` + keyPath + `"
+    key_file: "` + filepath.ToSlash(keyPath) + `"
     replay_guard: true
   tls:
     enabled: true
-    cert_file: "` + cert + `"
-    key_file: "` + key + `"
+    cert_file: "` + filepath.ToSlash(cert) + `"
+    key_file: "` + filepath.ToSlash(key) + `"
 security:
   strict: true
 accounts:

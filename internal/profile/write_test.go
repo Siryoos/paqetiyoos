@@ -40,7 +40,11 @@ func TestInstalledConfigLoadsStrictWithTLS(t *testing.T) {
 	p := mustParse(t, doc(nil))
 	u := testUplink()
 	u.Interface = loopback(t)
-	path, err := Install(p, u, filepath.Join(t.TempDir(), "a quoted: #dir"), Options{AutoDetect: true})
+	dirName := "a quoted: #dir"
+	if runtime.GOOS == "windows" {
+		dirName = "a quoted #dir" // a colon is not allowed in a Windows path
+	}
+	path, err := Install(p, u, filepath.Join(t.TempDir(), dirName), Options{AutoDetect: true})
 	if err != nil {
 		t.Fatal(err)
 	}

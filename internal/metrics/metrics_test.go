@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -36,7 +37,11 @@ func TestRenderTypesAndProcess(t *testing.T) {
 	Register(Gauge{Name: "paqet_x_total", Help: "h", Value: func() float64 { return 1 }})
 	var b strings.Builder
 	Render(&b)
-	for _, want := range []string{"# TYPE paqet_x_total counter", "paqet_process_cpu_seconds_total", "paqet_gc_cycles_total", "paqet_kcp_kcp_in_errors"} {
+	wants := []string{"# TYPE paqet_x_total counter", "paqet_gc_cycles_total", "paqet_kcp_kcp_in_errors"}
+	if runtime.GOOS != "windows" {
+		wants = append(wants, "paqet_process_cpu_seconds_total")
+	}
+	for _, want := range wants {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("missing %q", want)
 		}
