@@ -1,0 +1,372 @@
+# promtool test rules deploy/prometheus/paqet-alerts_test.yml
+# One firing and one quiet/recovered case per alert.
+rule_files: [paqet-alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: PaqetTargetDown fires
+    interval: 1m
+    input_series:
+      - {series: 'up{job="paqet-server-metrics",instance="a"}', values: '0x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetTargetDown
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet metrics endpoint on a cannot be scraped (process down or not started)"
+              recovery: "the endpoint answers one scrape"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettargetdown"
+  - name: PaqetTargetDown quiet
+    interval: 1m
+    input_series:
+      - {series: 'up{job="paqet-server-metrics",instance="a"}', values: '0x5 1x25'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetTargetDown
+        exp_alerts: []
+  - name: PaqetMetricsAbsent fires
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PaqetMetricsAbsent
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport"}
+            exp_annotations:
+              summary: "no paqet process is reporting metrics at all"
+              recovery: "any paqet target is scraped again"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetmetricsabsent"
+  - name: PaqetMetricsAbsent quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_goroutines{job="paqet-server-metrics",instance="a"}', values: '9x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PaqetMetricsAbsent
+        exp_alerts: []
+  - name: PaqetRestartLoop fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0 60 0 60 0 60 0 60 0 60 0 60 120x20'}
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PaqetRestartLoop
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet on a restarted more than 3 times in 30m"
+              recovery: "3 or fewer restarts in the last 30m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetrestartloop"
+  - name: PaqetRestartLoop quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0+60x40'}
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PaqetRestartLoop
+        exp_alerts: []
+  - name: PaqetServerNotReady fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_server_ready{job="paqet-server-metrics",instance="a"}', values: '0x30'}
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0+60x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetServerNotReady
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet server is not ready on a"
+              recovery: "paqet_server_ready is 1"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetservernotready"
+  - name: PaqetServerNotReady quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_server_ready{job="paqet-server-metrics",instance="a"}', values: '0x3 1x30'}
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0+60x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetServerNotReady
+        exp_alerts: []
+  - name: PaqetClientNotReady fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_client_ready{job="paqet-server-metrics",instance="a"}', values: '0x30'}
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0+60x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetClientNotReady
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet client has no usable transport session on a"
+              recovery: "paqet_client_ready is 1"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetclientnotready"
+  - name: PaqetClientNotReady quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_client_ready{job="paqet-server-metrics",instance="a"}', values: '0x3 1x30'}
+      - {series: 'paqet_process_uptime_seconds{job="paqet-server-metrics",instance="a"}', values: '0+60x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetClientNotReady
+        exp_alerts: []
+  - name: PaqetSessionNotHealthy fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_state{job="paqet-client-metrics",instance="a",session="1"}', values: '1x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetSessionNotHealthy
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-client-metrics", instance: "a", session: "1"}
+            exp_annotations:
+              summary: "paqet session 1 on a is not healthy"
+              recovery: "paqet_session_state is 0"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetsessionnothealthy"
+  - name: PaqetSessionNotHealthy quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_state{job="paqet-client-metrics",instance="a",session="1"}', values: '1x4 0x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetSessionNotHealthy
+        exp_alerts: []
+  - name: PaqetAllSessionsFailed fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_state{job="paqet-client-metrics",instance="a",session="1"}', values: '2x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetAllSessionsFailed
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport", job: "paqet-client-metrics", instance: "a"}
+            exp_annotations:
+              summary: "every paqet session on a is recovering or failed (tunnel down)"
+              recovery: "one session is healthy or degraded"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetallsessionsfailed"
+  - name: PaqetAllSessionsFailed quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_state{job="paqet-client-metrics",instance="a",session="1"}', values: '2x30'}
+      - {series: 'paqet_session_state{job="paqet-client-metrics",instance="a",session="2"}', values: '0x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetAllSessionsFailed
+        exp_alerts: []
+  - name: PaqetStreamsKilled fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_streams_killed_total{job="paqet-client-metrics",instance="a",session="1"}', values: '0x5 4x30'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetStreamsKilled
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-client-metrics", instance: "a", session: "1"}
+            exp_annotations:
+              summary: "streams were cut by a session replacement on a"
+              recovery: "no stream cut in the last 15m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetstreamskilled"
+  - name: PaqetStreamsKilled quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_session_streams_killed_total{job="paqet-client-metrics",instance="a",session="1"}', values: '4x40'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetStreamsKilled
+        exp_alerts: []
+  - name: PaqetHighRetransmit fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_kcp_retrans_segs{job="paqet-server-metrics",instance="a"}', values: '0+2000x60'}
+      - {series: 'paqet_kcp_out_segs{job="paqet-server-metrics",instance="a"}', values: '0+10000x60'}
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PaqetHighRetransmit
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "KCP retransmit ratio above 15% on a (lossy path or window overshoot)"
+              recovery: "ratio at or below 15%"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqethighretransmit"
+  - name: PaqetHighRetransmit quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_kcp_retrans_segs{job="paqet-server-metrics",instance="a"}', values: '0+500x60'}
+      - {series: 'paqet_kcp_out_segs{job="paqet-server-metrics",instance="a"}', values: '0+10000x60'}
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: PaqetHighRetransmit
+        exp_alerts: []
+  - name: PaqetTxQueueDrops fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tx_queue_full_dropped_total{job="paqet-server-metrics",instance="a"}', values: '0+120x60'}
+      - {series: 'paqet_tx_errors_total{job="paqet-server-metrics",instance="a"}', values: '0x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTxQueueDrops
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "packet TX drops or errors on a (kernel queue or NIC)"
+              recovery: "drops at or below 1/s and no errors for 5m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettxqueuedrops"
+  - name: PaqetTxQueueDrops quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tx_queue_full_dropped_total{job="paqet-server-metrics",instance="a"}', values: '0+30x60'}
+      - {series: 'paqet_tx_errors_total{job="paqet-server-metrics",instance="a"}', values: '0x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTxQueueDrops
+        exp_alerts: []
+  - name: PaqetCpuHigh fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_cpu_seconds_total{job="paqet-server-metrics",instance="a"}', values: '0+108x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetCpuHigh
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet uses more than 1.6 cores on a (sized for 2 vCPU)"
+              recovery: "usage at or below 1.6 cores"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetcpuhigh"
+  - name: PaqetCpuHigh quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_cpu_seconds_total{job="paqet-server-metrics",instance="a"}', values: '0+60x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetCpuHigh
+        exp_alerts: []
+  - name: PaqetMemoryHigh fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_resident_memory_bytes{job="paqet-server-metrics",instance="a"}', values: '1.3e9x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PaqetMemoryHigh
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "paqet RSS above 1.2 GB on a"
+              recovery: "RSS at or below 1.2 GB"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetmemoryhigh"
+  - name: PaqetMemoryHigh quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_process_resident_memory_bytes{job="paqet-server-metrics",instance="a"}', values: '1.1e9x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PaqetMemoryHigh
+        exp_alerts: []
+  - name: PaqetGoroutineLeak fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_goroutines{job="paqet-server-metrics",instance="a"}', values: '20+6x240'}
+      - {series: 'paqet_server_streams_active{job="paqet-server-metrics",instance="a"}', values: '1x240'}
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: PaqetGoroutineLeak
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "goroutines grow steadily without matching stream load on a"
+              recovery: "growth stops"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetgoroutineleak"
+  - name: PaqetGoroutineLeak quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_goroutines{job="paqet-server-metrics",instance="a"}', values: '20+6x240'}
+      - {series: 'paqet_server_streams_active{job="paqet-server-metrics",instance="a"}', values: '50x240'}
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: PaqetGoroutineLeak
+        exp_alerts: []
+  - name: PaqetReplayAttempts fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_replay_rejected_sessions_total{job="paqet-server-metrics",instance="a"}', values: '0x5 9x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetReplayAttempts
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "replayed sessions rejected on a (possible capture/replay attempt)"
+              recovery: "3 or fewer rejections in the last hour"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetreplayattempts"
+  - name: PaqetReplayAttempts quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_replay_rejected_sessions_total{job="paqet-server-metrics",instance="a"}', values: '0x5 1x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetReplayAttempts
+        exp_alerts: []
+  - name: PaqetAccountAuthFailures fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_auth_failures_total{job="paqet-server-metrics",instance="a"}', values: '0+2x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountAuthFailures
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "repeated account authentication failures on a"
+              recovery: "5 or fewer failures in the last 10m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountauthfailures"
+  - name: PaqetAccountAuthFailures quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_auth_failures_total{job="paqet-server-metrics",instance="a"}', values: '0x5 2x55'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountAuthFailures
+        exp_alerts: []
+  - name: PaqetAccountStreamsRejected fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_streams_rejected_total{job="paqet-server-metrics",instance="a"}', values: '0+5x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountStreamsRejected
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "account limits or lifecycle rules are rejecting streams on a"
+              recovery: "20 or fewer rejections in the last 10m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountstreamsrejected"
+  - name: PaqetAccountStreamsRejected quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_streams_rejected_total{job="paqet-server-metrics",instance="a"}', values: '0+1x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountStreamsRejected
+        exp_alerts: []
+  - name: PaqetAccountBandwidthLimited fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_bandwidth_limited_total{job="paqet-server-metrics",instance="a"}', values: '0+20x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountBandwidthLimited
+        exp_alerts:
+          - exp_labels: {severity: "info", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "account bandwidth shaping is delaying traffic on a"
+              recovery: "100 or fewer delays in the last 15m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountbandwidthlimited"
+  - name: PaqetAccountBandwidthLimited quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_bandwidth_limited_total{job="paqet-server-metrics",instance="a"}', values: '0+2x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountBandwidthLimited
+        exp_alerts: []

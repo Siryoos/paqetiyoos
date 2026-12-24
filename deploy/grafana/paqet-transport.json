@@ -2,7 +2,7 @@
   "title": "Paqet transport",
   "uid": "paqet-transport",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "refresh": "30s",
   "time": {
@@ -751,7 +751,7 @@
     {
       "id": 19,
       "type": "row",
-      "title": "Process resources (DE1 budget: 2 vCPU / 2 GiB)",
+      "title": "Process resources",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1191,6 +1191,67 @@
           "refId": "B",
           "expr": "rate(paqet_account_bandwidth_limited_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
           "legendFormat": "shaped/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Egress policy rejections / exit streams",
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(paqet_server_egress_rejected_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "rejected/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(paqet_server_exit_streams_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "via exit/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Process restarts (30m)",
+      "gridPos": {
+        "x": 12,
+        "y": 68,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "resets(paqet_process_uptime_seconds{job=~\"$job\",instance=~\"$instance\"}[30m])",
+          "legendFormat": "restarts {{instance}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
