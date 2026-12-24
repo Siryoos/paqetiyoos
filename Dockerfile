@@ -21,7 +21,7 @@ RUN CGO_ENABLED=1 go build -trimpath \
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libpcap0.8 ca-certificates iproute2 iptables iputils-ping socat tini curl \
+        libpcap0.8 ca-certificates iproute2 iptables socat tini curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 65532 --home-dir /nonexistent --shell /usr/sbin/nologin paqet
 COPY --from=build /out/paqet /usr/local/bin/paqet

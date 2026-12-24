@@ -61,7 +61,9 @@ if [ -f "$TEMPLATE" ]; then
             ROUTER_MAC="$(neigh_mac "$GW")"
             if [ -z "$ROUTER_MAC" ]; then
                 # Any packet to the gateway triggers ARP; the reply does not matter.
-                ping -c 1 -W 1 "$GW" >/dev/null 2>&1 || true
+                # Not ping: it has file capabilities and cannot be executed when
+                # NET_RAW is not granted.
+                timeout 2 socat -u /dev/null "TCP4:$GW:9,connect-timeout=1" >/dev/null 2>&1 || true
                 ROUTER_MAC="$(neigh_mac "$GW")"
             fi
         fi
