@@ -224,7 +224,7 @@ def suspend(pids, stop):
         assert r == 0, f"NTSTATUS {r:#x}"
 def client_pids():
     if OS == "windows":
-        o = sh("powershell", "-NoProfile", "-Command", f"Get-Process paqet -ErrorAction SilentlyContinue | ? Path -eq '{CLIENT_BIN}' | % Id").stdout
+        o = sh("powershell", "-NoProfile", "-Command", f"Get-Process paqet -ErrorAction SilentlyContinue | ? Path -eq '{CLIENT_BIN}' | % Id; exit 0").stdout
     else: o = sh("pgrep", "-f", f"run -c {CONF}/client.yaml", check=False).stdout
     return [int(x) for x in o.split()]
 def ps(*args): return sh("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", *args, check=False, timeout=180)

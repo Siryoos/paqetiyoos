@@ -173,6 +173,7 @@ listen:
   addr: "127.0.0.1:9999"
 network:
   interface: "` + loopbackName(t) + `"
+  guid: "\\Device\\NPF_{01234567-89AB-CDEF-0123-456789ABCDEF}"
   ipv4:
     addr: "127.0.0.1:0"
     router_mac: "00:11:22:33:44:55"

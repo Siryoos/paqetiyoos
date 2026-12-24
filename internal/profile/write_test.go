@@ -40,6 +40,9 @@ func TestInstalledConfigLoadsStrictWithTLS(t *testing.T) {
 	p := mustParse(t, doc(nil))
 	u := testUplink()
 	u.Interface = loopback(t)
+	if runtime.GOOS == "windows" {
+		u.GUID = `\Device\NPF_{01234567-89AB-CDEF-0123-456789ABCDEF}`
+	}
 	dirName := "a quoted: #dir"
 	if runtime.GOOS == "windows" {
 		dirName = "a quoted #dir" // a colon is not allowed in a Windows path
