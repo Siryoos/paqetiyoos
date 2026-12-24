@@ -18,8 +18,9 @@ RUN CGO_ENABLED=1 go build -trimpath \
 FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
 # libpcap: transport. iproute2-minimal, iptables, socat: entrypoint.sh; socat is
 # also the chart's metrics relay. curl: the chart's test Job. iproute2-ss: only
-# lab/container_smoke.sh, which runs inside this image.
-RUN apk add --no-cache libpcap iproute2-minimal iptables socat tini curl iproute2-ss \
+# lab/container_smoke.sh, which runs inside this image. The upgrade picks up fixes
+# newer than the base digest; to rebuild a cached layer, bump that digest.
+RUN apk upgrade --no-cache && apk add --no-cache libpcap iproute2-minimal iptables socat tini curl iproute2-ss \
     && addgroup -S -g 65532 paqet \
     && adduser -S -D -H -u 65532 -G paqet -h /nonexistent -s /sbin/nologin paqet \
     && { [ -x /usr/bin/tini ] || ln -s "$(command -v tini)" /usr/bin/tini; }
