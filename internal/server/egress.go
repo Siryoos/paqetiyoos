@@ -101,6 +101,8 @@ func dialSocks(ctx context.Context, upstream, host string, port int) (net.Conn, 
 		return nil, err
 	}
 	c.SetDeadline(time.Now().Add(20 * time.Second))
+	stop := context.AfterFunc(ctx, func() { c.Close() }) // the client is gone
+	defer stop()
 	fail := func(e error) (net.Conn, error) { c.Close(); return nil, e }
 	if _, err := c.Write([]byte{5, 1, 0}); err != nil {
 		return fail(err)

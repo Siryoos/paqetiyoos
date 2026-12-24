@@ -237,3 +237,23 @@ func TestAutoFailover(t *testing.T) {
 	}
 	cl.Close()
 }
+
+// A stuck upstream must not keep a stream, and with it the account's session
+// slot, after the client has gone.
+func TestSocksHandshakeStopsWithClient(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0") // accepts but never answers
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if c, err := dialSocks(ctx, ln.Addr().String(), "example.com", 443); err == nil {
+		c.Close()
+		t.Fatal("dial through a silent upstream succeeded")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("handshake outlived its context by %v", d)
+	}
+}
