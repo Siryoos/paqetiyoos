@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/http/httptest"
@@ -30,6 +31,12 @@ func tlsConfigs(t *testing.T) (server, client *tls.Config) {
 		t.Fatal(err)
 	}
 	return server, client
+}
+
+func shortHandshakes(t *testing.T) {
+	old := handshakeTimeout
+	handshakeTimeout = 3 * time.Second
+	t.Cleanup(func() { handshakeTimeout = old })
 }
 
 func withTLS(c *conf.KCP, t *tls.Config) *conf.KCP { c.TLS = t; return c }
@@ -119,7 +126,7 @@ func TestTLSRejectsWrongPin(t *testing.T) {
 		c.Close()
 		t.Fatal("a server with an unpinned key must be refused")
 	}
-	if !strings.Contains(err.Error(), "does not match") {
+	if !errors.Is(err, conf.ErrPinMismatch) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -127,9 +134,7 @@ func TestTLSRejectsWrongPin(t *testing.T) {
 // A peer that never speaks TLS must neither delay other clients nor reach the
 // application, and it must be dropped once the handshake times out.
 func TestTLSSilentPeerDoesNotBlockAccept(t *testing.T) {
-	old := handshakeTimeout
-	handshakeTimeout = 3 * time.Second
-	defer func() { handshakeTimeout = old }()
+	shortHandshakes(t)
 
 	srv, cli := tlsConfigs(t)
 	l, addr := listenUDP(t, withTLS(baseCfg("server"), srv))
@@ -167,6 +172,7 @@ func TestTLSSilentPeerDoesNotBlockAccept(t *testing.T) {
 }
 
 func TestTLSHandshakesAreBounded(t *testing.T) {
+	shortHandshakes(t)
 	srv, cli := tlsConfigs(t)
 	l, addr := listenUDP(t, withTLS(baseCfg("server"), srv))
 	go echoServer(l)

@@ -91,6 +91,10 @@ lost or restored). It does NOT change on a process restart.
   expired, over quota, token hash removed) are closed before the response.
   No other account's session is touched. Limit changes apply to live sessions.
 
+`allowed_exits` covers every stream type. Streams that name no exit (PTCP,
+PTCPA) and all UDP leave directly from the node, so they need an exit of kind
+`direct` in the list; an `auto` group with a direct member is not enough.
+
 `quota_total_bytes` is absolute so a push is safe to repeat: the platform sets
 `total at period start + allowance`. Top-up raises it. Overshoot is bounded by
 bytes already in flight; the node counts what it actually delivered.

@@ -101,7 +101,9 @@ func (k *KCP) setDefaults(role string) {
 		k.Smuxkalive_ = 2
 	}
 	if k.Smuxktimeout_ == 0 {
-		k.Smuxktimeout_ = 8
+		// On a slow, lossy link a full send window can queue for more than 10 s
+		// (1024 segments at 1 Mbit/s); 8 s used to kill such live sessions.
+		k.Smuxktimeout_ = 30
 	}
 }
 

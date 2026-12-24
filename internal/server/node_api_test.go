@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
@@ -258,10 +257,9 @@ func TestRuntimeAccountEndToEnd(t *testing.T) {
 		if got := readAck(t, st); got != protocol.AckOK {
 			return fmt.Errorf("status %d", got)
 		}
-		msg := bytes.Repeat([]byte("x"), n)
 		st.SetDeadline(time.Now().Add(5 * time.Second))
-		go st.Write(msg)
-		_, err := io.ReadFull(st, msg)
+		go st.Write(make([]byte, n))
+		_, err := io.ReadFull(st, make([]byte, n))
 		return err
 	}
 	total := func(id string) (up, down float64) {

@@ -22,7 +22,9 @@ type TLS struct {
 	ServerSPKISHA256 []string `yaml:"server_spki_sha256"`
 }
 
-var errPinMismatch = errors.New("server public key does not match transport.tls.server_spki_sha256")
+// ErrPinMismatch is returned by Dial when the server presents another key than
+// the pinned ones.
+var ErrPinMismatch = errors.New("server public key does not match transport.tls.server_spki_sha256")
 
 // SPKIHash returns the pin of a certificate: SHA-256 over its DER-encoded
 // SubjectPublicKeyInfo.
@@ -66,7 +68,7 @@ func (t *TLS) Config(role string) (*tls.Config, error) {
 		InsecureSkipVerify: true,
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {
-				return errPinMismatch
+				return ErrPinMismatch
 			}
 			got := sha256.Sum256(cs.PeerCertificates[0].RawSubjectPublicKeyInfo)
 			for _, p := range pins {
@@ -74,7 +76,7 @@ func (t *TLS) Config(role string) (*tls.Config, error) {
 					return nil
 				}
 			}
-			return errPinMismatch
+			return ErrPinMismatch
 		},
 	}, nil
 }

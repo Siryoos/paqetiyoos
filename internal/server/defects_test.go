@@ -211,9 +211,9 @@ func TestShutdownDrainsActiveStreams(t *testing.T) {
 	if _, err := io.ReadFull(peer, buf); err != nil {
 		t.Fatalf("stream died on the termination signal: %v", err)
 	}
-	reply := make([]byte, 256<<10)
-	go func() { peer.Write(reply); peer.Close() }()
-	if _, err := io.ReadFull(st, reply); err != nil {
+	const size = 256 << 10
+	go func() { peer.Write(make([]byte, size)); peer.Close() }()
+	if _, err := io.ReadFull(st, make([]byte, size)); err != nil {
 		t.Fatalf("response truncated while draining: %v", err)
 	}
 	st.Close()

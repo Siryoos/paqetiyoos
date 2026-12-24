@@ -16,14 +16,15 @@ import (
 // Limits on peers that hold the shared KCP key but have not authenticated.
 // They apply only when accounts.require is set.
 const (
-	maxUnauthConns   = 512 // server-wide
-	maxUnauthStreams = 16  // concurrent streams per connection
+	maxUnauthConns   = 1024 // server-wide
+	maxUnauthStreams = 16   // concurrent streams per connection
 )
 
 var (
-	// authTimeout is how long a connection may exist without an account. The
-	// client allows itself 10 s for PAUTH.
-	authTimeout = 15 * time.Second
+	// authTimeout is how long a connection may exist without an account. It
+	// starts after the TLS handshake, which has its own deadline, and must stay
+	// above the 30 s that clients allow themselves for PAUTH.
+	authTimeout = 45 * time.Second
 	// headerTimeout bounds the wait for a stream's protocol header.
 	headerTimeout = 30 * time.Second
 	// drainLinger is the time between the end of the last stream and closing a
