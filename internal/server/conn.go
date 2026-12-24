@@ -92,6 +92,21 @@ func (c *connState) release(mgr *accounts.Manager) {
 	mgr.Release(sess)
 }
 
+// signOff frees the account's session slot and refuses new proxy streams. The
+// connection stays open for drainLinger so that the answer can be delivered.
+// It does nothing on a connection without an account.
+func (c *connState) signOff(mgr *accounts.Manager) bool {
+	if c.session() == nil {
+		return false
+	}
+	c.release(mgr)
+	c.mu.Lock()
+	c.draining = true
+	c.mu.Unlock()
+	time.AfterFunc(drainLinger, func() { c.conn.Close() })
+	return true
+}
+
 // expireUnauthenticated closes the connection if no account has been bound.
 func (c *connState) expireUnauthenticated() {
 	c.mu.Lock()

@@ -44,8 +44,8 @@ const (
 	// control stream for it on clean shutdown, only after a successful PAUTH,
 	// waits briefly for the PACK and then closes the connection. The server
 	// frees the account's session slot before it answers AckOK, and ends the
-	// connection's streams. Servers that do not know PCLOSE close the stream
-	// without a reply, and the client proceeds the same way.
+	// connection's streams. Without an answer (a server that does not know PCLOSE
+	// or has accounts switched off) the client closes all the same.
 	PCLOSE PType = 0x0C
 )
 

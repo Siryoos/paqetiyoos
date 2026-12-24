@@ -174,14 +174,20 @@ KCP has no close signal, so a slot is freed by whichever comes first:
 
 1. **Sign-off.** On clean shutdown the client sends `PCLOSE` (type 0x0C, no
    body) on a control stream, only on a connection where `PAUTH` succeeded. The
-   server frees the slot, ends the connection's streams and answers PACK 0. The
-   client waits at most 2 s for the answer, then closes; no answer is not an
-   error (older server).
+   server frees the slot, answers PACK 0, refuses new proxy streams and closes
+   the connection, with any streams left on it, 2 s later. The client waits at
+   most 2 s for the answer, then closes. No answer is not an error (older
+   server, or accounts switched off).
 2. **Takeover.** If the account is at `max_sessions` and a valid token arrives,
    the server replaces the account's own session that has been silent longest,
-   provided nothing was received from it for 10 s. Live sessions are never
-   evicted: the newcomer gets status 4 and retries.
+   provided nothing was received from it for 10 s (at least 5 keepalive
+   intervals). Live sessions are never evicted: the newcomer gets status 4 and
+   retries. Counted in `paqet_account_sessions_replaced_total`.
 3. **Silence.** Both sides close a connection on which no packet arrived for
-   12 s. Keepalives produce traffic every 2 s, so a live peer is never silent
-   that long, even when loss stalls in-order delivery. That stall has its own,
-   longer limit (`smuxktimeout`, 30 s).
+   12 s (at least 6 keepalive intervals). Keepalives (`smuxkalive`, default 2 s)
+   make a live peer answer, even when loss stalls in-order delivery. The rule
+   starts with the first packet received, because a new connection may have to
+   wait behind an older one's backlog. Counted in
+   `paqet_silent_connections_closed_total`.
+4. **Stalled delivery.** Packets arrive but no data in order for
+   `smuxktimeout` (default 30 s, noticed after at most twice that).
