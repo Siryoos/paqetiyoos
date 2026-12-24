@@ -125,8 +125,9 @@ class Proc:
 
 class Lab:
     """Server, clients and traffic sink over one Link. Use as a context manager."""
-    def __init__(self, link, logdir):
+    def __init__(self, link, logdir, kcp=None):  # kcp: extra transport.kcp settings for both ends
         self.link, self.logdir, self.key = link, logdir, secrets.token_hex(24)
+        self.kcp = {"key": self.key, **(kcp or {})}
         self.server, self.clients, self.sink, self.tools = None, [], None, []
         self.srv_args = self.cli_args = None
         os.makedirs(W, mode=0o700, exist_ok=True); os.makedirs(logdir, exist_ok=True)
@@ -177,7 +178,7 @@ class Lab:
         self.srv_args = dict(bin=bin, accounts=accounts, extra=extra, log=log)
         cfg = {"role": "server", "log": {"level": log}, "listen": {"addr": f":{PORT}"},
                "network": {"interface": "s0", "ipv4": {"addr": f"{SRV_IP}:{PORT}", "router_mac": CMAC}},
-               "transport": {"protocol": "kcp", "kcp": {"key": self.key}}, "metrics": {"listen": "127.0.0.1:9101"}, **(extra or {})}
+               "transport": {"protocol": "kcp", "kcp": self.kcp}, "metrics": {"listen": "127.0.0.1:9101"}, **(extra or {})}
         if accounts:
             cfg["accounts"] = {"enabled": True, "require": True, "list": [
                 {"id": f"acct-{i}", "token_sha256": hashlib.sha256(self.token(i).encode()).hexdigest()} for i in range(accounts)]}
@@ -190,7 +191,7 @@ class Lab:
     def _client(self, i, bin, conn, account, extra, log):
         cfg = {"role": "client", "log": {"level": log}, "socks5": [{"listen": f"127.0.0.1:{1080+i}"}],
                "network": {"interface": "c0", "ipv4": {"addr": f"{CLI_IP}:0", "router_mac": SMAC}},
-               "server": {"addr": f"{SRV_IP}:{PORT}"}, "transport": {"protocol": "kcp", "conn": conn, "kcp": {"key": self.key}},
+               "server": {"addr": f"{SRV_IP}:{PORT}"}, "transport": {"protocol": "kcp", "conn": conn, "kcp": self.kcp},
                "metrics": {"listen": f"127.0.0.1:{9200+i}"}, **(extra or {})}
         if account: cfg["account"] = {"id": f"acct-{i}", "token": self.token(i)}
         return Proc("cli", CPUS["CLI"], [bin, "run", "-c", self._write(f"cli{i}", cfg)], f"{self.logdir}/cli{i}.log")

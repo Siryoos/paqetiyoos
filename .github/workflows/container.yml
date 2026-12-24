@@ -54,7 +54,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Embedded version
-        run: docker run --rm --entrypoint /usr/local/bin/paqet paqet:scan version | tee /dev/stderr | grep -qF "$GITHUB_SHA"
+        run: |
+          v=$(docker run --rm --entrypoint /usr/local/bin/paqet paqet:scan version); echo "$v"; grep -qF "$GITHUB_SHA" <<<"$v"
       - name: Tunnel smoke test
         # Client and server containers with NET_RAW move checksummed data through the strict profile.
         run: |
@@ -129,7 +130,7 @@ jobs:
           [[ ${ref#*@} =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "$ref" | tee image-digest.txt
           { echo "name=$name"; echo "digest=${ref#*@}"; } >> "$GITHUB_OUTPUT"
-          printf '### Published image\n\n```\n%s:sha-%s\n%s\n```\n' "$name" "$GITHUB_SHA" "$ref" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "### Published image" "" "    $name:sha-$GITHUB_SHA" "    $ref" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ${{ steps.push.outputs.name }}
