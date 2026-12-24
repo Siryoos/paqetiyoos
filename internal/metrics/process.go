@@ -5,7 +5,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -14,9 +13,7 @@ var started = time.Now()
 // renderProcess emits process-level resource metrics (CPU, RSS, fds, uptime) without
 // extra dependencies. RSS and fds come from /proc and are skipped where it is absent.
 func renderProcess(w *strings.Builder) {
-	var ru syscall.Rusage
-	if syscall.Getrusage(syscall.RUSAGE_SELF, &ru) == nil {
-		cpu := float64(ru.Utime.Sec) + float64(ru.Utime.Usec)/1e6 + float64(ru.Stime.Sec) + float64(ru.Stime.Usec)/1e6
+	if cpu, ok := cpuSeconds(); ok {
 		fmt.Fprintf(w, "# TYPE paqet_process_cpu_seconds_total counter\npaqet_process_cpu_seconds_total %g\n", cpu)
 	}
 	if b, err := os.ReadFile("/proc/self/statm"); err == nil {
