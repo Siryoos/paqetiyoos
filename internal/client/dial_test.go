@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -166,5 +167,70 @@ func TestSignOffIsFlushedBeforeClose(t *testing.T) {
 		case <-timeout:
 			t.Fatal("PCLOSE never reached the server")
 		}
+	}
+}
+
+// deadPath is a socket whose network can go away in both directions.
+type deadPath struct {
+	net.PacketConn
+	dead atomic.Bool
+}
+
+func (d *deadPath) WriteTo(b []byte, a net.Addr) (int, error) {
+	if d.dead.Load() {
+		return len(b), nil
+	}
+	return d.PacketConn.WriteTo(b, a)
+}
+
+func (d *deadPath) ReadFrom(b []byte) (int, net.Addr, error) {
+	for {
+		n, a, err := d.PacketConn.ReadFrom(b)
+		if err != nil || !d.dead.Load() {
+			return n, a, err
+		}
+	}
+}
+
+// The transport closes a connection whose peer has gone silent. Recovery must
+// act on that even while streams are open, when the ping rules alone wait for
+// more than a minute and the keepalive for 30 to 60 s.
+func TestSilentPathIsReplacedWhileBusy(t *testing.T) {
+	skipSlow(t)
+	n := newSlowNet(t, linkCfg{1024, 30 * time.Second}, 1)
+	cfg := accountCfg(1)
+	cfg.Server.Addr = n.addr
+	cfg.Transport.KCP = n.cfg.kcp()
+	tc := &timedConn{cfg: cfg}
+	c, _ := New(cfg)
+	t.Cleanup(func() { c.Close() })
+	first := &deadPath{PacketConn: dialSocket(t)}
+	var dials atomic.Int32
+	s := c.pool.slots[0]
+	s.dial = func(ctx context.Context) (tnet.Conn, error) {
+		if dials.Add(1) == 1 {
+			return tc.dialOn(ctx, first)
+		}
+		return tc.dialOn(ctx, dialSocket(t))
+	}
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.newStrm(context.Background()); err != nil { // keeps the session busy
+		t.Fatal(err)
+	}
+	first.dead.Store(true)
+	start := time.Now()
+	for s.Recoveries.Load() == 0 {
+		if time.Since(start) > 28*time.Second {
+			t.Fatalf("dead path still in use after %v (state %v)", time.Since(start), s.St())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if d := time.Since(start); d < 8*time.Second {
+		t.Fatalf("session given up after only %v", d)
+	}
+	if s.StreamsKilled.Load() != 1 || dials.Load() != 2 {
+		t.Fatalf("killed=%d dials=%d", s.StreamsKilled.Load(), dials.Load())
 	}
 }

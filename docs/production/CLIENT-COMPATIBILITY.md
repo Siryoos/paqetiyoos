@@ -92,8 +92,9 @@ The client then sends neither token nor data.
 
 ## Session slots and restarts
 
-On a clean exit the client signs off (`PCLOSE`), which frees its session slot on the server
-at once. This takes at most about 0.5 s. After a crash, or if the message is lost, the server
+On a clean exit the client signs off (`PCLOSE`), which frees its session slot at once on a
+server that supports it (NODE-API.md section 10). Client and server are each tested over
+the real transport, but not yet against each other. This takes at most about 0.5 s. After a crash, or if the message is lost, the server
 may still count the old session and answer "limit reached" (status 4) for a while. The
 client treats that as temporary and keeps reconnecting at its normal pace.
 
@@ -124,5 +125,8 @@ behind data still queued for the old session.
   the defect reproducible.
 - Uploads depend on the timeout of the **server**: it needs this release or an explicit
   `smuxktimeout: 30`. Uploads were not measured.
-- Cost: a dead peer under load is noticed after 30-60 s instead of 8-16 s.
+- A dead path is still noticed quickly: the transport closes a connection on which no
+  packet at all arrived for 12 s, and the client then reconnects within a few seconds.
+  Only a path that delivers packets but no data in order waits for the 30 s limit.
+  Test: `TestSilentPathIsReplacedWhileBusy`.
 - On links this slow, `rcvwnd`/`sndwnd` of 128 on both sides also shortens the stalls.
