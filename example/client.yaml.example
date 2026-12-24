@@ -98,7 +98,7 @@ transport:
     # streambuf: 2097152     # 2MB stream buffer
 
     # smuxkalive: 2       # SMUX keepalive interval (seconds)
-    # smuxktimeout: 30    # SMUX keepalive timeout (seconds). Below about 20 a slow lossy link
+    # smuxktimeout: 30    # SMUX keepalive timeout (seconds, default 30). Below about 20 a slow lossy link
                           # (1 Mbit/s, 5% loss) loses live sessions; set it on the server too.
 
 # Optional Forward Error Correction (FEC) - currently disabled

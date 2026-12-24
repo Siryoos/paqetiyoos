@@ -29,8 +29,8 @@ const (
 	maxSize = 64 << 10
 
 	// KeepaliveTimeout is the smux keepalive timeout of imported profiles. The
-	// transport default of 8 s closes live sessions on slow lossy links, where
-	// one lost segment stalls in-order delivery for longer than that (see
+	// former transport default of 8 s closed live sessions on slow lossy links,
+	// where one lost segment stalls in-order delivery for longer than that (see
 	// docs/production/CLIENT-COMPATIBILITY.md).
 	KeepaliveTimeout = 30 * time.Second
 )

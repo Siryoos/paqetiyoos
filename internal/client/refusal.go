@@ -18,18 +18,29 @@ var (
 )
 
 // refusalReasons is the closed label set of the refusal metrics.
-var refusalReasons = []string{"unauthorized", "disabled", "expired", "quota"}
+var refusalReasons = []string{"unauthorized", "disabled", "expired", "quota", "server_key"}
 
-// RefusedError reports that the server answered PAUTH with a refusal. The
-// account id is kept out of the text: it reaches SOCKS logs for every stream.
-type RefusedError struct{ Status byte }
+// RefusedError reports that the server answered PAUTH with a refusal or, with
+// ServerKey, that this client refused the server: its key is not the pinned one
+// and no credential was sent. The account id is kept out of the text: it
+// reaches SOCKS logs for every stream.
+type RefusedError struct {
+	Status    byte
+	ServerKey bool
+}
 
 func (e *RefusedError) Error() string {
+	if e.ServerKey {
+		return "the server key does not match the pinned key (wrong server, interception, or a rotated key that needs a new profile)"
+	}
 	return fmt.Sprintf("account authentication refused (status %d: %s)", e.Status, ackText(e.Status))
 }
 
 // Reason is the metric label for a terminal refusal, "" for a transient one.
 func (e *RefusedError) Reason() string {
+	if e.ServerKey {
+		return "server_key"
+	}
 	switch e.Status {
 	case protocol.AckUnauthorized:
 		return "unauthorized"
@@ -63,7 +74,7 @@ func refusedBackoff(attempt int) time.Duration {
 type refusalState struct {
 	mu     sync.Mutex
 	reason string
-	counts [4]atomic.Int64
+	counts [5]atomic.Int64
 	logf   func(format string, args ...any) // nil = flog.Warnf
 }
 
@@ -85,7 +96,7 @@ func (r *refusalState) refused(e *RefusedError) {
 	r.reason = reason
 	r.mu.Unlock()
 	if changed {
-		r.log("server refused the account: %s; retrying every %v or less until it is restored", ackText(e.Status), refusedMax)
+		r.log("%v; retrying every %v or less until this is resolved", e, refusedMax)
 	}
 }
 
@@ -95,7 +106,7 @@ func (r *refusalState) accepted() {
 	r.reason = ""
 	r.mu.Unlock()
 	if was != "" {
-		r.log("server accepts the account again (was refused: %s)", was)
+		r.log("connection accepted again (was refused: %s)", was)
 	}
 }
 
@@ -111,13 +122,13 @@ func (r *refusalState) register() {
 	for i, reason := range refusalReasons {
 		lb := fmt.Sprintf(`reason=%q`, reason)
 		metrics.Register(
-			metrics.Gauge{Name: "paqet_client_account_refused", Help: "1 while the server refuses the configured account for this reason", Labels: lb, Value: func() float64 {
+			metrics.Gauge{Name: "paqet_client_account_refused", Help: "1 while connecting is refused for this reason (server_key: refused by this client)", Labels: lb, Value: func() float64 {
 				if r.current() == reason {
 					return 1
 				}
 				return 0
 			}},
-			metrics.Gauge{Name: "paqet_client_account_refusals_total", Help: "authentication attempts refused by the server", Labels: lb, Value: func() float64 { return float64(r.counts[i].Load()) }},
+			metrics.Gauge{Name: "paqet_client_account_refusals_total", Help: "connection attempts refused", Labels: lb, Value: func() float64 { return float64(r.counts[i].Load()) }},
 		)
 	}
 }

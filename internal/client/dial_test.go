@@ -89,9 +89,9 @@ func TestDialAuthenticatesOverPinnedTLS(t *testing.T) {
 	}
 
 	cfg.Transport.KCP = tlsKCP(pinned(t, strings.Repeat("ab", 32)))
-	if conn, err := (&timedConn{cfg: cfg}).dialOn(context.Background(), dialSocket(t)); err == nil {
-		conn.Close()
-		t.Fatal("wrong pin accepted")
+	var re *RefusedError
+	if _, err := (&timedConn{cfg: cfg}).dialOn(context.Background(), dialSocket(t)); !errors.As(err, &re) || re.Reason() != "server_key" || !re.Terminal() {
+		t.Fatalf("wrong pin: err=%v", err)
 	}
 	if len(tokens) != 0 {
 		t.Fatal("token sent to a server that failed the pin check")

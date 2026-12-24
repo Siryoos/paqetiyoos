@@ -87,12 +87,15 @@ without a restart. Existing connections are never replayed.
 - `paqet_client_account_refusals_total{reason}` counts attempts
 - `paqet_session_state` is 4 for a refused session
 
+The same applies when the server key does not match the pinned key (reason `server_key`).
+The client then sends neither token nor data.
+
 ## Slow links: the early failure at 400 ms, 5% loss, 1 Mbit/s
 
 This was a defect, not a load-tool timeout. A KCP window of 1024 segments queues for about
 11 s at 1 Mbit/s. A lost segment is sent again behind that queue, so nothing is delivered in
-order until it arrives. With an 8 s smux keepalive timeout the client takes the live session
-for dead and closes it.
+order until it arrives. With the former default smux keepalive timeout of 8 s the
+client took the live session for dead and closed it.
 
 Emulated link, two downloads for up to 60 s, six seeds each (CI run 51529038708):
 
@@ -107,11 +110,12 @@ Emulated link, two downloads for up to 60 s, six seeds each (CI run 51529038708)
 In 5 of 6 further runs a reconnect also failed at 8 s: the authentication reply waited
 behind data still queued for the old session.
 
-- Imported profiles set `smuxktimeout: 30`, and the client waits up to 30 s for
+- The default `smuxktimeout` and the TLS handshake deadline are now 30 s on both roles,
+  imported profiles set the former explicitly, and the client waits up to 30 s for
   authentication. Tests: `TestSlowLinkSessionSurvives`,
   `TestSlowLinkReauthenticatesBehindBacklog`; `TestSlowLinkKeepaliveKillsLiveSession` keeps
   the defect reproducible.
-- Uploads depend on the timeout of the **server**, which must be raised there. Uploads were
-  not measured.
+- Uploads depend on the timeout of the **server**: it needs this release or an explicit
+  `smuxktimeout: 30`. Uploads were not measured.
 - Cost: a dead peer under load is noticed after 30-60 s instead of 8-16 s.
 - On links this slow, `rcvwnd`/`sndwnd` of 128 on both sides also shortens the stalls.

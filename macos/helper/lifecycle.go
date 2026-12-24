@@ -307,11 +307,11 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 		up := getJSON(s.ec, "/v1/status", &stat) == nil
 		if up && stat.Refused != "" {
 			if !st.AutoReconnect {
-				return fmt.Errorf("account refused: %s", stat.Refused)
+				return fmt.Errorf("%s", refusedText(stat.Refused))
 			}
 			// The engine keeps asking at its own slow pace; restarting it would
 			// only make it ask more often.
-			s.setIf(ctx, "reconnecting", "account refused: "+stat.Refused)
+			s.setIf(ctx, "reconnecting", refusedText(stat.Refused))
 			deadline = time.Now().Add(40 * time.Second)
 		}
 		if up && len(stat.Sessions) > 0 && stat.Sessions[0].State == "healthy" && stat.Sessions[0].RTT > 0 {
@@ -476,7 +476,7 @@ func (s *Supervisor) watch(ctx context.Context, st Settings) bool {
 				}
 				if stat.Refused != "" { // the engine recovers by itself, see connectOnce
 					failedSince = time.Now()
-					s.setIf(ctx, "reconnecting", "account refused: "+stat.Refused)
+					s.setIf(ctx, "reconnecting", refusedText(stat.Refused))
 				}
 				if time.Since(failedSince) > 60*time.Second {
 					s.logf("warn", "session unrecovered for 60s; restarting")
@@ -520,4 +520,12 @@ func groupGID() int {
 		}
 	}
 	return 0
+}
+
+// refusedText words the engine's refusal reason; explain has a hint for each.
+func refusedText(reason string) string {
+	if reason == "server_key" {
+		return "connection refused: server_key"
+	}
+	return "account refused: " + reason
 }

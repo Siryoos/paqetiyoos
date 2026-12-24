@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"time"
@@ -57,6 +58,9 @@ func (tc *timedConn) dialOn(ctx context.Context, pc net.PacketConn) (tnet.Conn, 
 			conn.Close()
 		}
 		return nil, ctx.Err()
+	}
+	if errors.Is(err, conf.ErrPinMismatch) {
+		return nil, &RefusedError{ServerKey: true}
 	}
 	if err != nil {
 		return nil, err
