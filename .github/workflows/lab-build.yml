@@ -1,0 +1,60 @@
+# Reusable: builds the binaries that the lab jobs compare, all with one toolchain and one set of flags.
+name: Lab binaries
+on:
+  workflow_call:
+    outputs:
+      new_sha256:
+        description: sha256 of paqet-new
+        value: ${{ jobs.build.outputs.new_sha256 }}
+
+permissions:
+  contents: read
+
+env:
+  PREV_REF: 08cb80b # previous known-good build (1.0.0 release record)
+  MASTER_REF: 625b549 # upstream master the project was forked from
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      new_sha256: ${{ steps.build.outputs.new_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libpcap-dev
+      - id: build
+        name: Build new, previous and master
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: "1"
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/src"
+          build() { # name commit source-dir
+            (cd "$3" && go build -trimpath -buildvcs=false -ldflags "-s -w \
+              -X paqet/cmd/version.Version=lab-$1 -X paqet/cmd/version.GitCommit=$2" -o "$RUNNER_TEMP/bin/paqet-$1" ./cmd)
+          }
+          build new "$(git rev-parse HEAD)" .
+          for pair in "prev:$PREV_REF" "base:$MASTER_REF"; do
+            name=${pair%%:*} commit=$(git rev-parse --verify "${pair#*:}^{commit}")
+            mkdir "$RUNNER_TEMP/src/$name"
+            git archive "$commit" | tar -x -C "$RUNNER_TEMP/src/$name"
+            build "$name" "$commit" "$RUNNER_TEMP/src/$name"
+          done
+          go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/bin/labtool" ./lab/labtool
+          cd "$RUNNER_TEMP/bin"
+          for b in new prev base; do ./paqet-$b version; done
+          sha256sum -- * | tee SHA256SUMS
+          echo "new_sha256=$(sha256sum paqet-new | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-binaries
+          path: ${{ runner.temp }}/bin
+          retention-days: 7
+          if-no-files-found: error

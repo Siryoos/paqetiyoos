@@ -6,11 +6,13 @@
 # usage: lab.sh up|down|run ...   (all parameters via environment, see below)
 #   RTT_MS=100 JITTER_MS=5 LOSS=1 RATE_UP=100 RATE_DOWN=100 (Mbit/s, 0=unlimited) QLIM=2000
 #   BIN=/opt/bin/paqet-new  KEY=...  KCP_MODE=fast CLI_SND CLI_RCV SRV_SND SRV_RCV DSHARD PSHARD MTU CONN
-#   CPUS_SRV=0,1 CPUS_CLI=2,3 CPUS_TOOL=4-7   (pinning emulates a 2 vCPU host)
+#   CPUS_SRV= CPUS_CLI= CPUS_TOOL=   (taskset lists; defaults depend on nproc, see cpus.sh)
 set -euo pipefail
 : "${BIN:=/opt/bin/paqet-new}" "${SRV_BIN:=${BIN:-/opt/bin/paqet-new}}" "${CLI_BIN:=${BIN:-/opt/bin/paqet-new}}" "${RTT_MS:=20}" "${JITTER_MS:=0}" "${LOSS:=0}" "${RATE_UP:=100}" "${RATE_DOWN:=100}"
 : "${QLIM:=3000}" "${KEY:=lab-secret-key}" "${KCP_MODE:=fast}" "${CONN:=1}" "${BLOCK:=aes}"
-: "${CPUS_SRV:=0,1}" "${CPUS_CLI:=2,3}" "${CPUS_TOOL:=4-7}" "${OUT:=/results}" "${EXTRA_KCP:=}" "${EXTRA_TOP:=}"
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+: "${OUT:=/results}" "${EXTRA_KCP:=}" "${EXTRA_TOP:=}"
 CMAC=02:00:00:00:00:01; SMAC=02:00:00:00:00:02
 # KCP_PROD=1 reproduces the live DE1<->arvan paqet client config (mode manual: nodelay 1, interval 10, resend 1, nc 1,
 # acknodelay, mtu 1400, snd/rcv window 2048 both ends). Combine with BIN=/opt/bin/paqet-prod to reproduce production.

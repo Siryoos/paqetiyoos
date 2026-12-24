@@ -3,6 +3,9 @@
 //	labtool serve -listen :7000
 //	labtool fetch -socks 127.0.0.1:1080 -target 10.9.0.2:7000 -dir up|down -size 64M -conns 4 [-repeat N]
 //	labtool rr    -socks ... -target ... -dur 30s -interval 200ms   (small request/response latency)
+//	labtool probe -socks ... -target ... -dur 30s -interval 200ms -timeout 5s
+//	      like rr, but every probe is independent and time-stamped, so an outage is measured from the
+//	      outside: one hanging probe cannot hide the moment the path came back
 //
 // Every transfer is sha256-verified end to end; output is one JSON object per run.
 package main
@@ -11,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,12 +25,13 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: labtool serve|fetch|rr")
+		fmt.Fprintln(os.Stderr, "usage: labtool serve|fetch|rr|probe")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -40,6 +45,7 @@ func main() {
 	repeat := fs.Int("repeat", 1, "sequential transfers per connection (0 = until -dur)")
 	dur := fs.Duration("dur", 0, "run for this long (fetch repeat loop / rr)")
 	interval := fs.Duration("interval", 200*time.Millisecond, "rr interval")
+	timeout := fs.Duration("timeout", 0, "fetch: per-transfer limit (0 = size-based default); probe: per-probe limit (0 = 5s)")
 	duty := fs.Float64("duty", 0.4, "burn: total CPU cores worth of busy loop")
 	memMB := fs.Int("mem", 400, "burn: MB of resident memory to hold")
 	procs := fs.Int("procs", 2, "burn: goroutines")
@@ -51,9 +57,11 @@ func main() {
 	case "serve":
 		serve(*listen)
 	case "fetch":
-		fetch(*socks, *target, *dir, *size, *conns, *repeat, *dur)
+		fetch(*socks, *target, *dir, *size, *conns, *repeat, *dur, *timeout)
 	case "rr":
 		rr(*socks, *target, *dur, *interval)
+	case "probe":
+		probe(*socks, *target, *dur, *interval, *timeout)
 	case "burn":
 		burn(*duty, *memMB, *procs)
 	case "udpecho":
@@ -171,12 +179,51 @@ type result struct {
 	GoodputMbps float64 `json:"goodput_mbps"`
 	SetupP50ms  float64 `json:"setup_p50_ms"`
 	SetupP99ms  float64 `json:"setup_p99_ms"`
+	XferP50s    float64 `json:"xfer_p50_s"` // successful transfers only, dial to verified checksum
+	XferP95s    float64 `json:"xfer_p95_s"`
+	XferP99s    float64 `json:"xfer_p99_s"`
+	XferMaxS    float64 `json:"xfer_max_s"`
+	FirstFailS  float64 `json:"first_fail_s,omitempty"` // how long the earliest failing transfer had been running
+	// Mismatch counts complete transfers whose sha256 was wrong. It is reported apart from Fail because a
+	// corrupted transfer is a different defect from a slow or broken one.
+	Mismatch int64            `json:"checksum_mismatch"`
+	Errors   map[string]int64 `json:"errors,omitempty"`
 }
 
-func fetch(socks, target, dir string, size int64, conns, repeat int, dur time.Duration) {
-	var ok, fail, bytes atomic.Int64
+var errChecksum = errors.New("sha256 mismatch")
+
+func quantile(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	return sorted[int(p*float64(len(sorted)-1))]
+}
+
+// errKey groups errors by kind; addresses and ephemeral ports would make every error unique.
+func errKey(err error) string {
+	var ne net.Error
+	switch {
+	case errors.As(err, &ne) && ne.Timeout():
+		return "timeout"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "eof"
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+		return "reset"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "refused"
+	}
+	return err.Error()
+}
+
+func fetch(socks, target, dir string, size int64, conns, repeat int, dur, timeout time.Duration) {
+	var ok, fail, bytes, mismatch atomic.Int64
 	var mu sync.Mutex
-	var setups []float64
+	var setups, xfers []float64
+	var firstFail float64
+	errs := map[string]int64{}
+	if timeout <= 0 {
+		timeout = opTimeout(size)
+	}
 	var wg sync.WaitGroup
 	start := time.Now()
 	for i := 0; i < conns; i++ {
@@ -187,29 +234,106 @@ func fetch(socks, target, dir string, size int64, conns, repeat int, dur time.Du
 				if dur > 0 && time.Since(start) > dur {
 					return
 				}
-				if one(socks, target, dir, size, &bytes, &mu, &setups) {
+				t0 := time.Now()
+				err := one(socks, target, dir, size, timeout, &bytes, &mu, &setups)
+				el := time.Since(t0).Seconds()
+				if err == nil {
 					ok.Add(1)
-				} else {
-					fail.Add(1)
-					time.Sleep(200 * time.Millisecond)
+					mu.Lock()
+					xfers = append(xfers, el)
+					mu.Unlock()
+					continue
 				}
+				fail.Add(1)
+				if errors.Is(err, errChecksum) {
+					mismatch.Add(1)
+				}
+				mu.Lock()
+				errs[errKey(err)]++
+				if firstFail == 0 || el < firstFail {
+					firstFail = el
+				}
+				mu.Unlock()
+				time.Sleep(200 * time.Millisecond)
 			}
 		}()
 	}
 	wg.Wait()
 	el := time.Since(start).Seconds()
 	sort.Float64s(setups)
-	q := func(p float64) float64 {
-		if len(setups) == 0 {
-			return 0
-		}
-		return setups[int(p*float64(len(setups)-1))]
-	}
-	json.NewEncoder(os.Stdout).Encode(result{dir, conns, ok.Load(), fail.Load(), bytes.Load(), el,
-		float64(bytes.Load()) * 8 / el / 1e6, q(0.5), q(0.99)})
+	sort.Float64s(xfers)
+	json.NewEncoder(os.Stdout).Encode(result{
+		Dir: dir, Conns: conns, Ok: ok.Load(), Fail: fail.Load(), Bytes: bytes.Load(), Seconds: el,
+		GoodputMbps: float64(bytes.Load()) * 8 / el / 1e6,
+		SetupP50ms:  quantile(setups, .5), SetupP99ms: quantile(setups, .99),
+		XferP50s: quantile(xfers, .5), XferP95s: quantile(xfers, .95), XferP99s: quantile(xfers, .99), XferMaxS: quantile(xfers, 1),
+		FirstFailS: firstFail, Mismatch: mismatch.Load(), Errors: errs,
+	})
 }
 
-func one(socks, target, dir string, size int64, tot *atomic.Int64, mu *sync.Mutex, setups *[]float64) bool {
+// probe starts an independent 1-byte echo every interval and prints one JSON document with every result.
+// Times are absolute (unix seconds) so the caller can line them up with the moment it injected a fault.
+func probe(socks, target string, dur, interval, timeout time.Duration) {
+	type rec struct {
+		T    float64 `json:"t"`    // start
+		Done float64 `json:"done"` // completion
+		OK   bool    `json:"ok"`
+	}
+	if timeout <= 0 {
+		timeout = 5 * time.Second
+	}
+	unix := func(t time.Time) float64 { return float64(t.UnixMicro()) / 1e6 }
+	var mu sync.Mutex
+	var recs []rec
+	var wg sync.WaitGroup
+	end := time.Now().Add(dur)
+	for time.Now().Before(end) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			t0 := time.Now()
+			err := echoOnce(socks, target, timeout)
+			mu.Lock()
+			recs = append(recs, rec{unix(t0), unix(time.Now()), err == nil})
+			mu.Unlock()
+		}()
+		time.Sleep(interval)
+	}
+	wg.Wait()
+	sort.Slice(recs, func(i, j int) bool { return recs[i].T < recs[j].T })
+	var lats []float64
+	for _, r := range recs {
+		if r.OK {
+			lats = append(lats, (r.Done-r.T)*1000)
+		}
+	}
+	sort.Float64s(lats)
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"ok": len(lats), "fail": len(recs) - len(lats), "p50_ms": quantile(lats, .5),
+		"p95_ms": quantile(lats, .95), "p99_ms": quantile(lats, .99), "max_ms": quantile(lats, 1), "probes": recs})
+}
+
+func echoOnce(socks, target string, timeout time.Duration) error {
+	res := make(chan error, 1)
+	go func() {
+		c, _, err := dialSocks(socks, target, append(binary.BigEndian.AppendUint64([]byte{'E'}, 1), 'x'))
+		if err != nil {
+			res <- err
+			return
+		}
+		defer c.Close()
+		c.SetReadDeadline(time.Now().Add(timeout))
+		_, err = io.ReadFull(c, make([]byte, 1))
+		res <- err
+	}()
+	select {
+	case err := <-res:
+		return err
+	case <-time.After(timeout):
+		return errors.New("probe timeout")
+	}
+}
+
+func one(socks, target, dir string, size int64, timeout time.Duration, tot *atomic.Int64, mu *sync.Mutex, setups *[]float64) error {
 	cmd := byte('D')
 	if dir == "up" {
 		cmd = 'U'
@@ -217,10 +341,10 @@ func one(socks, target, dir string, size int64, tot *atomic.Int64, mu *sync.Mute
 	hdr := binary.BigEndian.AppendUint64([]byte{cmd}, uint64(size))
 	c, lat, err := dialSocks(socks, target, hdr)
 	if err != nil {
-		return false
+		return err
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(opTimeout(size)))
+	c.SetDeadline(time.Now().Add(timeout))
 	mu.Lock()
 	*setups = append(*setups, float64(lat.Microseconds())/1000)
 	mu.Unlock()
@@ -229,21 +353,28 @@ func one(socks, target, dir string, size int64, tot *atomic.Int64, mu *sync.Mute
 		stream(io.MultiWriter(c, want), size, 1)
 		var got [32]byte
 		if _, err := io.ReadFull(c, got[:]); err != nil {
-			return false
+			return err
 		}
 		tot.Add(size)
-		return string(got[:]) == string(want.Sum(nil))
+		return verify(got[:], want.Sum(nil))
 	}
 	n, err := io.CopyN(want, c, size)
 	tot.Add(n)
 	var got [32]byte
 	if err != nil {
-		return false
+		return err
 	}
 	if _, err := io.ReadFull(c, got[:]); err != nil {
-		return false
+		return err
 	}
-	return string(got[:]) == string(want.Sum(nil))
+	return verify(got[:], want.Sum(nil))
+}
+
+func verify(got, want []byte) error {
+	if string(got) != string(want) {
+		return errChecksum
+	}
+	return nil
 }
 
 // opTimeout bounds one transfer so blackholes show up as failures instead of hangs.

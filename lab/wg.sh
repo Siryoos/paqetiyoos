@@ -6,7 +6,9 @@
 #   wg.sh run <label> : brings everything up, measures, tears down; one JSON line per measurement in $OUT/wg.jsonl
 #   wg.sh direct <label> : same measurements with WG endpoint straight over the shaped link (no paqet; UDP in the lab only)
 set -uo pipefail
-: "${OUT:=/results/wg}" "${WG_MTU:=1280}" "${CPUS_TOOL:=16-19}" "${CPUS_SRV:=12,13}" "${CPUS_CLI:=14,15}"
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+: "${OUT:=/results/wg}" "${WG_MTU:=1280}"
 export OUT CPUS_TOOL CPUS_SRV CPUS_CLI
 mkdir -p $OUT
 mode=${1:?run|direct}; label=${2:?label}

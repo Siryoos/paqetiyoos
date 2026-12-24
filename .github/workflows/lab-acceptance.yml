@@ -1,0 +1,67 @@
+name: Lab acceptance
+# Accounts and the strict profile on the real raw-packet path: two network namespaces, pcap, tc netem.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - "cmd/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "lab/accounts_acceptance.sh"
+      - "lab/setup-runner.sh"
+      - "lab/cpus.sh"
+      - "lab/labtool/**"
+      - ".github/workflows/lab-acceptance.yml"
+      - ".github/workflows/lab-build.yml"
+  push:
+    branches: [master, "dev/**"]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/lab-build.yml
+
+  accounts:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-binaries
+          path: ${{ runner.temp }}/bin
+      - name: Prepare the runner
+        run: |
+          (cd "$RUNNER_TEMP/bin" && sha256sum -c SHA256SUMS)
+          sudo CI=1 lab/setup-runner.sh "$RUNNER_TEMP/bin"
+      - name: Account acceptance
+        run: sudo OUT="$RUNNER_TEMP/accounts" /opt/accounts_acceptance.sh
+      - name: Summary
+        if: always()
+        run: |
+          sudo chown -R "$USER" "$RUNNER_TEMP/accounts"
+          {
+            echo "### Account acceptance on the raw packet path"
+            echo
+            echo "| check | status | detail |"
+            echo "|---|---|---|"
+            jq -r '"| \(.scenario) | \(.status) | \(.detail | gsub("\\|"; "/") | .[0:300]) |"' "$RUNNER_TEMP/accounts/accounts.jsonl"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: accounts-acceptance
+          path: ${{ runner.temp }}/accounts
+          retention-days: 90
+          if-no-files-found: error

@@ -2,7 +2,9 @@
 # Reliability scenarios on the real pcap path. Every transfer is sha256-verified by labtool.
 # Output: $OUT/scenarios.jsonl  (one JSON per scenario: name, parameters, labtool result, derived verdict inputs)
 # usage: scenarios.sh [scenario ...]   (default: all)
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 BIN=${BIN:-/opt/bin/paqet-new} OUT=${OUT:-/results/scen}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export BIN=${BIN:-/opt/bin/paqet-new} OUT=${OUT:-/results/scen}
 mkdir -p $OUT; L=/opt/lab.sh; T="ip netns exec cli taskset -c $CPUS_TOOL /opt/bin/labtool"
 rec() { python3 - "$1" "$2" "$3" <<'PY' >> $OUT/scenarios.jsonl
 import sys,json

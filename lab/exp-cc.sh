@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Window sizing x KCP congestion control, rtt=200ms, download. Two bottlenecks: 100 and 40 Mbit/s.
-export CPUS_SRV=12,13 CPUS_CLI=14,15 CPUS_TOOL=16-19 BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=2 SIZE=${SIZE:-100663296}
+# shellcheck source=lab/cpus.sh
+. "$(dirname "$0")/cpus.sh"
+export BIN=/opt/bin/paqet-new RTTS="200" LOSSES="0 1" DIRS="down" REPS=2 SIZE=${SIZE:-100663296}
 NC0=$'    nodelay: 0\n    interval: 30\n    resend: 2\n    nocongestion: 0\n    wdelay: true'
 NC1=$'    nodelay: 0\n    interval: 30\n    resend: 2\n    nocongestion: 1\n    wdelay: true'
 run() { local label=$1; shift; env "$@" /opt/sweep.sh "$label"; }
