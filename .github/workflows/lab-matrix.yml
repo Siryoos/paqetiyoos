@@ -22,6 +22,7 @@ on:
       - "lab/labtool/**"
       - "internal/tnet/**"
       - "internal/socket/**"
+      - "third_party/kcp-go/**"
       - ".github/workflows/lab-matrix.yml"
 
 permissions:
@@ -48,8 +49,8 @@ jobs:
           case $set in
             full) shards='[{"set":"full","shard":"1/4"},{"set":"full","shard":"2/4"},{"set":"full","shard":"3/4"},{"set":"full","shard":"4/4"},{"set":"slow","shard":"1/2"},{"set":"slow","shard":"2/2"}]' ;;
             slow) shards='[{"set":"slow","shard":"1/2"},{"set":"slow","shard":"2/2"}]' ;;
-            window) # one cell, eight runs per variant: four machines with two rounds each, every variant on every machine
-              shards='[{"set":"window-slow","shard":"1/1","first":1},{"set":"window-slow","shard":"1/1","first":3},{"set":"window-slow","shard":"1/1","first":5},{"set":"window-slow","shard":"1/1","first":7},{"set":"window-fast","shard":"1/1"}]' ;;
+            window) # 16 runs per variant and direction: eight machines for the slow link, four for the fast paths, every variant on every machine
+              shards='[{"set":"window-slow","shard":"1/1","first":1},{"set":"window-slow","shard":"1/1","first":3},{"set":"window-slow","shard":"1/1","first":5},{"set":"window-slow","shard":"1/1","first":7},{"set":"window-slow","shard":"1/1","first":9},{"set":"window-slow","shard":"1/1","first":11},{"set":"window-slow","shard":"1/1","first":13},{"set":"window-slow","shard":"1/1","first":15},{"set":"window-fast","shard":"1/1","first":1},{"set":"window-fast","shard":"1/1","first":5},{"set":"window-fast","shard":"1/1","first":9},{"set":"window-fast","shard":"1/1","first":13}]' ;;
             *) shards='[{"set":"smoke","shard":"1/2"},{"set":"smoke","shard":"2/2"}]' ;;
           esac
           echo "shards=$shards" >> "$GITHUB_OUTPUT"

@@ -100,6 +100,8 @@ func serve(addr string) {
 				sum := sha256.New()
 				if m, _ := io.CopyN(sum, c, n); m == n {
 					c.Write(sum.Sum(nil))
+				} else { // the client cannot tell how much arrived
+					fmt.Fprintf(os.Stderr, "incomplete upload: %d of %d bytes\n", m, n)
 				}
 			case 'E':
 				b := make([]byte, 1)

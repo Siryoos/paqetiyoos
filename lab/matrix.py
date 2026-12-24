@@ -60,13 +60,12 @@ CELLS = [
     cell("slow-400-5-1-up-200ms", 400, 5, 1, "up", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     # Is the deep-queue failure caused by the amount of data one session keeps queued? Same cell, smaller windows.
     # Run of 2026-12-24 (51610980672), down: 128 segments 8/8, autownd with a low floor 8/8, default window 4/8, master 5/8, 1.0.0 0/8.
-    cell("window-400-5-1-down-deep", 400, 5, 1, "down", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
-         variants=("new", "new-wnd128", "new-adaptive")),
-    cell("window-400-5-1-up-deep", 400, 5, 1, "up", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
-         variants=("new", "new-wnd128", "new-adaptive")),
-    # What the small window costs where the path is good.
-    cell("window-fast-down", 20, 0, 500, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-adaptive")),
-    cell("window-wan-down", 100, 1, 100, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-adaptive")),
+    # `base` is master, `new` the default window of this tree.
+    *(cell(f"window-400-5-1-{d}-deep", 400, 5, 1, d, streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
+           variants=("base", "new", "new-wnd128", "new-adaptive")) for d in ("down", "up")),
+    # What the window settings cost where the path is good. The adaptive window limits the sender, so both directions count.
+    *(cell(f"window-{n}-{d}", rtt, loss, mbps, d, streams=8, sets=("window-fast",), reps=4, variants=("prev", "new", "new-wnd128", "new-adaptive"))
+      for n, rtt, loss, mbps in (("fast", 20, 0, 500), ("wan", 100, 1, 100)) for d in ("down", "up")),
 ]
 
 
@@ -142,6 +141,12 @@ def run_cell(c, variant, rep, out):
             if m1 and m0:
                 sent, again = (m1.get(k, 0) - m0.get(k, 0) for k in ("paqet_kcp_out_segs", "paqet_kcp_retrans_segs"))
                 r["srv_retrans_pct"] = round(100 * again / sent, 1) if sent else None
+            cm = scrape("cli", 9200)
+            if cm and cm0:  # the sender of an upload
+                sent, again = (cm.get(k, 0) - cm0.get(k, 0) for k in ("paqet_kcp_out_segs", "paqet_kcp_retrans_segs"))
+                r["cli_retrans_pct"] = round(100 * again / sent, 1) if sent else None
+        if r.get("fail") and c["dir"] == "up" and not c["fault"]:  # `bytes` counts an upload only once it is complete and verified
+            r["partial_upload_bytes"] = lab.partial_uploads(r["fail"])
         time.sleep(3)
         r["srv_goroutines_after"] = scrape("srv", 9101).get("paqet_goroutines")
         cm1 = scrape("cli", 9200)
@@ -230,7 +235,7 @@ def cmd_run(a):
 
 COLS = [("goodput_mbps", "goodput Mbit/s"), ("latency_p50_ms", "latency p50 ms"), ("latency_p95_ms", "p95"), ("latency_p99_ms", "p99"), ("cpu_s_per_gbit", "CPU s/Gbit"),
         ("srv_peak_rss_mb", "RSS srv MB"), ("cli_peak_rss_mb", "RSS cli MB"), ("srv_goroutines", "gor. srv"), ("srv_fds", "fds srv"), ("cli_fds", "fds cli"),
-        ("srv_retrans_pct", "retrans %"), ("fairness_jain", "Jain")]
+        ("srv_retrans_pct", "retrans srv %"), ("cli_retrans_pct", "cli %"), ("fairness_jain", "Jain")]
 
 
 def cmd_report(a):
@@ -292,19 +297,35 @@ def window_table(by):
     return out
 
 
+TUNED = ("new-wnd128", "new-adaptive")  # settings that exist for the slow link: they have to work there, every time
+MIN_PROBES, MIN_FAST = 0.95, 0.9
+
+
 def summary_bad(by):
-    """GATE lines fail the workflow: harness trouble, corruption anywhere, or the new build failing where the previous one did not."""
+    """GATE lines fail the workflow: harness trouble, corruption anywhere, the new build failing where the previous one did
+    not, and in the window cells: any failure of a slow-link setting, unanswered probes, or a fast path that got slower."""
     bad = []
     for name, builds in by.items():
+        window = name.startswith("window-")
         for n, rs in builds.items():
             for r in rs:
                 if r["status"] == "ok": continue
                 d = f"{name} / {n} / rep {r['rep']}: {r['status']} {r.get('errors') or r.get('error') or ''} first failure after {r.get('first_fail_s', '?')} s".replace("\n", " ")
-                hard = r["status"] in ("corrupt", "harness-error") or r["status"].startswith("invalid") or (n == "new" and all(p["status"] == "ok" for p in builds.get("prev", [])))
+                if r.get("partial_upload_bytes") is not None: d += f", {r['partial_upload_bytes']} bytes of unfinished uploads arrived"
+                hard = r["status"] in ("corrupt", "harness-error") or r["status"].startswith("invalid") or (n == "new" and all(p["status"] == "ok" for p in builds.get("prev", []))) \
+                    or (window and n in TUNED)
                 bad.append(("GATE " if hard else "") + d)
         g = lambda n: [r["goodput_mbps"] for r in builds.get(n, []) if r.get("goodput_mbps")]
         if g("new") and g("prev") and st.median(g("new")) < 0.7 * st.median(g("prev")):
             bad.append(f"{name}: new reaches {st.median(g('new')):.3g} Mbit/s against {st.median(g('prev')):.3g} for prev (informational on shared runners)")
+        if not window: continue
+        for n in TUNED:
+            ok, fail = (sum(r.get(k) or 0 for r in builds.get(n, [])) for k in ("probe_ok", "probe_fail"))
+            if ok + fail and ok / (ok + fail) < MIN_PROBES: bad.append(f"GATE {name} / {n}: only {ok} of {ok + fail} probes answered")
+        if "prev" in builds:  # the fast cells; interleaved on one machine, so the medians are comparable
+            for n, ref in (("new", "prev"), ("new-adaptive", "new")):
+                if g(ref) and (not g(n) or st.median(g(n)) < MIN_FAST * st.median(g(ref))):
+                    bad.append(f"GATE {name}: {n} reaches {st.median(g(n) or [0]):.3g} Mbit/s against {st.median(g(ref)):.3g} for {ref}")
     return bad
 
 

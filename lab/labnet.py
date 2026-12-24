@@ -169,6 +169,15 @@ class Lab:
         return sum(int(m) for ns, dev in (("cli", "c0"), ("srv", "s0"))
                    for m in re.findall(r"dropped (\d+)", sh(f"ip netns exec {ns} tc -s qdisc show dev {dev}")))
 
+    def partial_uploads(self, n):
+        """Bytes of n unfinished uploads that reached the sink. It logs each one when the server closes the connection,
+        which takes the 12 s silence limit after the client has given the session up."""
+        for _ in range(20):
+            got = re.findall(r"^incomplete upload: (\d+) of", open(self.sink.log).read(), re.M)
+            if len(got) >= n: break
+            time.sleep(1)
+        return sum(map(int, got))
+
     def _write(self, name, cfg):
         path = f"{W}/{name}.yaml"  # JSON is valid YAML
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f: f.write(json.dumps(cfg))
