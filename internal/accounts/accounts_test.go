@@ -183,3 +183,29 @@ func TestExitAllowListAndBandwidth(t *testing.T) {
 		t.Fatalf("cancel wait: %v", err)
 	}
 }
+
+// D1: the bandwidth limit belongs to the account. A second session must share
+// the first one's budget instead of getting its own.
+func TestBandwidthSharedAcrossSessions(t *testing.T) {
+	mgr, _ := New(conf.Accounts{Enabled: true, List: []conf.Account{
+		mkAccount("a", "tok-a", func(a *conf.Account) { a.BandwidthKbps = 80 }), // 10000 bytes/s
+	}})
+	s1, err := mgr.Authenticate("a", "tok-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := mgr.Authenticate("a", "tok-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s1.WaitBytes(context.Background(), 10000); err != nil { // the whole burst
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if err := s2.WaitBytes(context.Background(), 8000); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d < 500*time.Millisecond {
+		t.Fatalf("second session got its own budget: waited only %v", d)
+	}
+}
