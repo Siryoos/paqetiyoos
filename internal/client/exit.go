@@ -155,6 +155,8 @@ type Status struct {
 	Opened      int64           `json:"streams_opened"`
 	Failed      int64           `json:"streams_failed"`
 	ExitChanges int64           `json:"exit_changes"`
+	// AccountRefused is the reason while the server refuses the account.
+	AccountRefused string `json:"account_refused,omitempty"`
 }
 
 func (c *Client) Status() Status {
@@ -164,6 +166,7 @@ func (c *Client) Status() Status {
 		BytesSent: snmp.BytesSent, BytesRecv: snmp.BytesReceived,
 		Retrans: snmp.RetransSegs, OutSegs: snmp.OutSegs,
 		Opened: c.ex.opened.Load(), Failed: c.ex.failed.Load(), ExitChanges: c.ex.changes.Load(),
+		AccountRefused: c.account.current(),
 	}
 	c.ex.mu.Lock()
 	st.StreamsOpen = len(c.ex.open)

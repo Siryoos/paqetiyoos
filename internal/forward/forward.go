@@ -6,10 +6,14 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
 	"paqet/internal/client"
 	"paqet/internal/flog"
 )
+
+// acceptRetry paces a listener whose Accept or Read keeps failing.
+const acceptRetry = 100 * time.Millisecond
 
 type Forward struct {
 	client     *client.Client

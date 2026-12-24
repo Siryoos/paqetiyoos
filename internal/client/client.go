@@ -2,7 +2,10 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 
 	"paqet/internal/conf"
 	"paqet/internal/flog"
@@ -14,15 +17,27 @@ type Client struct {
 	cfg     *conf.Conf
 	pool    *pool
 	udpPool *udpPool
-	root    context.Context
 	ex      exitState
+	account refusalState
+
+	root      context.Context // cancelled by Close
+	cancel    context.CancelFunc
+	started   atomic.Bool
+	closeOnce sync.Once
+	bgMu      sync.Mutex // orders bg.Add against Close
+	bg        sync.WaitGroup
 }
 
+// New prepares the client. The session slots exist from here on, so Ready and
+// Status may be called concurrently with Start.
 func New(cfg *conf.Conf) (*Client, error) {
-	c := &Client{
-		cfg:     cfg,
-		pool:    &pool{},
-		udpPool: newUDPPool(),
+	c := &Client{cfg: cfg, pool: &pool{}, udpPool: newUDPPool()}
+	c.root, c.cancel = context.WithCancel(context.Background())
+	tc := &timedConn{cfg: cfg}
+	for i := range cfg.Transport.Conn {
+		s := &slot{id: i + 1, ctx: c.root, account: &c.account, dial: tc.createConn, post: func(cn tnet.Conn) { _ = tc.sendTCPF(cn) }}
+		s.state.Store(int32(StateRecovering))
+		c.pool.slots = append(c.pool.slots, s)
 	}
 	c.initExit()
 	return c, nil
@@ -41,52 +56,95 @@ func (c *Client) Ready() bool {
 	return false
 }
 
-// Close closes all transport sessions.
+// Close stops recovery, closes all transport sessions and returns once every
+// goroutine of the client has ended. It is idempotent and safe to call
+// concurrently, including while a session is being dialled.
 func (c *Client) Close() error {
 	if c == nil || c.pool == nil {
 		return nil
 	}
-	for _, s := range c.pool.slots {
-		if cn := s.getConn(); cn != nil {
-			_ = cn.Close()
+	c.closeOnce.Do(func() {
+		if c.cancel != nil {
+			c.cancel()
 		}
+		for _, s := range c.pool.slots {
+			s.close()
+		}
+		c.udpPool.closeAll()
+		c.bgMu.Lock() // root is cancelled: nothing is added from here on
+		c.bgMu.Unlock()
+		c.bg.Wait()
+	})
+	return nil
+}
+
+func (c *Client) background(f func()) {
+	c.bgMu.Lock()
+	defer c.bgMu.Unlock()
+	if c.root.Err() != nil {
+		return
+	}
+	c.bg.Add(1)
+	go func() { defer c.bg.Done(); f() }()
+}
+
+// connect performs the first dial of every session. A local setup error is
+// returned. Anything that depends on the server (unreachable, refused account)
+// is handed to background recovery, so the client comes up by itself later.
+func (c *Client) connect() error {
+	background := false
+	for _, s := range c.pool.slots {
+		if !background {
+			conn, err := s.dial(c.root)
+			if err == nil {
+				if !s.install(conn) {
+					return context.Canceled
+				}
+				continue
+			}
+			if c.root.Err() != nil {
+				return c.root.Err()
+			}
+			var le *localError
+			if errors.As(err, &le) {
+				flog.Errorf("failed to create connection %d: %v", s.id, err)
+				return err
+			}
+			var re *RefusedError
+			if !errors.As(err, &re) || !re.Terminal() {
+				flog.Warnf("connection %d not established (%v), retrying in the background", s.id, err)
+			}
+			wait, _ := s.note(err, 0, 0)
+			s.start(func() {
+				if sleep(s.context(), wait) {
+					s.redial()
+				}
+			})
+			background = true // do not stall startup on the remaining sessions
+			continue
+		}
+		s.start(s.redial)
 	}
 	return nil
 }
 
+// Start connects and runs the client until ctx is cancelled or Close is called.
 func (c *Client) Start(ctx context.Context) error {
-	for i := range c.cfg.Transport.Conn {
-		tc := &timedConn{cfg: c.cfg}
-		s := &slot{id: i + 1, dial: tc.createConn, post: func(cn tnet.Conn) { tc.sendTCPF(cn) }}
-		conn, err := s.dial()
-		if err != nil {
-			flog.Errorf("failed to create connection %d: %v", i+1, err)
-			for _, o := range c.pool.slots {
-				if cn := o.getConn(); cn != nil {
-					cn.Close()
-				}
-			}
-			return err
-		}
-		s.conn = conn
-		c.pool.slots = append(c.pool.slots, s)
+	if !c.started.CompareAndSwap(false, true) {
+		return errors.New("client already started")
 	}
-	context.AfterFunc(ctx, func() {
-		for _, s := range c.pool.slots {
-			if cn := s.getConn(); cn != nil {
-				cn.Close()
-			}
-		}
-	})
-	for _, s := range c.pool.slots {
-		go s.health(ctx)
+	context.AfterFunc(ctx, func() { c.Close() })
+	if err := c.connect(); err != nil {
+		c.Close()
+		return err
 	}
-	c.root = ctx
 	for _, sl := range c.pool.slots {
-		sl := sl
+		if !sl.start(sl.health) {
+			return context.Canceled
+		}
 		lb := fmt.Sprintf(`session="%d"`, sl.id)
 		metrics.Register(
-			metrics.Gauge{Name: "paqet_session_state", Help: "0 healthy,1 degraded,2 recovering,3 failed", Labels: lb, Value: func() float64 { return float64(sl.St()) }},
+			metrics.Gauge{Name: "paqet_session_state", Help: "0 healthy,1 degraded,2 recovering,3 failed,4 account refused", Labels: lb, Value: func() float64 { return float64(sl.St()) }},
 			metrics.Gauge{Name: "paqet_session_active_streams", Help: "open streams", Labels: lb, Value: func() float64 { return float64(sl.active.Load()) }},
 			metrics.Gauge{Name: "paqet_session_rtt_seconds", Help: "smoothed ping RTT", Labels: lb, Value: func() float64 { return float64(sl.rttNs.Load()) / 1e9 }},
 			metrics.Gauge{Name: "paqet_session_streams_killed_total", Help: "streams open when their session was replaced", Labels: lb, Value: func() float64 { return float64(sl.StreamsKilled.Load()) }},
@@ -94,7 +152,8 @@ func (c *Client) Start(ctx context.Context) error {
 			metrics.Gauge{Name: "paqet_session_last_recovery_seconds", Help: "duration of last recovery", Labels: lb, Value: func() float64 { return float64(sl.LastRecovery.Load()) / 1e9 }},
 		)
 	}
-	go c.udpPool.ticker(ctx)
+	c.account.register()
+	c.background(func() { c.udpPool.ticker(c.root) })
 	metrics.Register(metrics.Gauge{Name: "paqet_client_ready", Help: "1 when at least one transport session is usable", Value: func() float64 {
 		if c.Ready() {
 			return 1

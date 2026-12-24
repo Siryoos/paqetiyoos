@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"net"
 
 	"paqet/internal/flog"
 	"paqet/internal/pkg/hash"
@@ -52,8 +53,12 @@ func (c *Client) UDP(ctx context.Context, lAddr, tAddr string) (tnet.Strm, bool,
 		flog.Debugf("discarding duplicate UDP stream %d, reusing %d", strm.SID(), u.strm.SID())
 		return u.strm, false, key, nil
 	}
-	c.udpPool.add(key, strm)
+	added := c.udpPool.add(key, strm)
 	c.udpPool.mu.Unlock()
+	if !added {
+		strm.Close()
+		return nil, false, 0, net.ErrClosed
+	}
 
 	flog.Debugf("UDP stream %d created for %s -> %s", strm.SID(), lAddr, tAddr)
 	return strm, true, key, nil

@@ -22,6 +22,7 @@ type udpStrm struct {
 
 type udpPool struct {
 	strms map[uint64]*udpStrm
+	done  bool // set by closeAll; no stream is pooled afterwards
 	now   atomic.Int64
 	mu    sync.RWMutex
 }
@@ -36,10 +37,26 @@ func (p *udpPool) mark(u *udpStrm) {
 	u.last.Store(p.now.Load())
 }
 
-func (p *udpPool) add(key uint64, strm tnet.Strm) {
+// add pools strm; p.mu must be held. It reports false once the pool is closed.
+func (p *udpPool) add(key uint64, strm tnet.Strm) bool {
+	if p.done {
+		return false
+	}
 	u := &udpStrm{strm: strm}
 	p.mark(u)
 	p.strms[key] = u
+	return true
+}
+
+func (p *udpPool) closeAll() {
+	p.mu.Lock()
+	p.done = true
+	strms := p.strms
+	p.strms = make(map[uint64]*udpStrm)
+	p.mu.Unlock()
+	for _, u := range strms {
+		u.strm.Close()
+	}
 }
 
 func (p *udpPool) touch(key uint64) {

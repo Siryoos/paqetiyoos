@@ -55,7 +55,7 @@ func TestPickPrefersLessLoaded(t *testing.T) {
 	a, b := &slot{id: 1, conn: &fakeConn{}}, &slot{id: 2, conn: &fakeConn{}}
 	p := &pool{slots: []*slot{a, b}}
 	for i := 0; i < 20; i++ {
-		st, err := p.open(context.Background(), context.Background())
+		st, err := p.open(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,15 +72,15 @@ func TestFailedSessionIsReplacedAndRecovers(t *testing.T) {
 	defer cancel()
 	first := &fakeConn{}
 	var dials atomic.Int32
-	s := &slot{id: 1, conn: first, dial: func() (tnet.Conn, error) {
+	s := &slot{id: 1, ctx: ctx, conn: first, dial: func(context.Context) (tnet.Conn, error) {
 		if dials.Add(1) < 3 { // two failed redials, then success
 			return nil, errors.New("down")
 		}
 		return &fakeConn{}, nil
 	}}
 	hdone := make(chan struct{})
-	go func() { s.health(ctx); close(hdone) }()
-	defer func() { cancel(); <-hdone }()
+	go func() { s.health(); close(hdone) }()
+	defer func() { cancel(); <-hdone; s.close() }()
 	first.pingErr.Store(errors.New("no pong"))
 
 	deadline := time.Now().Add(3 * time.Second)
@@ -104,10 +104,10 @@ func TestBusySessionSurvivesPingTimeouts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &fakeConn{}
 	c.pingErr.Store(errors.New("slow"))
-	s := &slot{id: 1, conn: c, dial: func() (tnet.Conn, error) { return &fakeConn{}, nil }}
+	s := &slot{id: 1, ctx: ctx, conn: c, dial: func(context.Context) (tnet.Conn, error) { return &fakeConn{}, nil }}
 	s.active.Store(2)
 	hdone := make(chan struct{})
-	go func() { s.health(ctx); close(hdone) }()
+	go func() { s.health(); close(hdone) }()
 	time.Sleep(70 * time.Millisecond) // past failAfter, well under hardFailAfter
 	cancel()
 	<-hdone
@@ -122,11 +122,11 @@ func TestBusySessionSurvivesPingTimeouts(t *testing.T) {
 func TestOpenDoesNotSpinWhenAllDown(t *testing.T) {
 	fastTimers(t)
 	var dials atomic.Int32
-	s := &slot{id: 1, dial: func() (tnet.Conn, error) { dials.Add(1); return nil, errors.New("down") }}
+	s := &slot{id: 1, dial: func(context.Context) (tnet.Conn, error) { dials.Add(1); return nil, errors.New("down") }}
 	s.state.Store(int32(StateFailed))
 	p := &pool{slots: []*slot{s}}
 	start := time.Now()
-	_, err := p.open(context.Background(), context.Background())
+	_, err := p.open(context.Background())
 	if !errors.Is(err, ErrNoSession) {
 		t.Fatalf("err=%v", err)
 	}
@@ -143,7 +143,7 @@ func TestConcurrentOpenClose(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, err := p.open(context.Background(), context.Background())
+			st, err := p.open(context.Background())
 			if err == nil {
 				st.Close()
 				st.Close()

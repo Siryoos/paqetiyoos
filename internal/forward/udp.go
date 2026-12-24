@@ -2,9 +2,11 @@ package forward
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"sync"
+	"time"
 
 	"paqet/internal/flog"
 	"paqet/internal/pkg/buffer"
@@ -26,12 +28,15 @@ func (f *Forward) serveUDP(ctx context.Context, conn *net.UDPConn) {
 	for {
 		n, cAddr, err := conn.ReadFromUDPAddrPort(buf)
 		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return
+			}
 			select {
 			case <-ctx.Done():
 				return
-			default:
-				continue
+			case <-time.After(acceptRetry):
 			}
+			continue
 		}
 
 		if n > buffer.UDPSize {

@@ -28,6 +28,10 @@ func startClient(cfg *conf.Conf) {
 		}
 	}
 	if err := cl.Start(ctx); err != nil {
+		if ctx.Err() != nil {
+			log.Printf("client stopped before it was connected")
+			return
+		}
 		log.Fatalf("client encountered an error: %v", err)
 	}
 

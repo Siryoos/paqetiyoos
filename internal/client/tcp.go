@@ -120,6 +120,8 @@ func ackText(s byte) string {
 		return "account disabled"
 	case protocol.AckExpired:
 		return "account expired"
+	case ackQuota:
+		return "traffic quota exceeded"
 	}
 	return "error"
 }

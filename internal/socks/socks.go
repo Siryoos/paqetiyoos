@@ -2,6 +2,7 @@ package socks
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"time"
@@ -10,6 +11,9 @@ import (
 	"paqet/internal/conf"
 	"paqet/internal/flog"
 )
+
+// acceptRetry paces a listener whose Accept keeps failing.
+const acceptRetry = 100 * time.Millisecond
 
 type Server struct {
 	client   *client.Client
@@ -42,12 +46,17 @@ func (s *Server) serveTCP(ctx context.Context, listener net.Listener) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return
+			}
+			// e.g. out of file descriptors: wait instead of spinning
+			flog.Warnf("SOCKS5 accept: %v", err)
 			select {
 			case <-ctx.Done():
 				return
-			default:
-				continue
+			case <-time.After(acceptRetry):
 			}
+			continue
 		}
 
 		go func() {

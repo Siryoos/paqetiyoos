@@ -2,6 +2,7 @@ package forward
 
 import (
 	"context"
+	"errors"
 	"net"
 	"sync"
 	"time"
@@ -16,12 +17,17 @@ func (f *Forward) serveTCP(ctx context.Context, listener net.Listener) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
+				return
+			}
+			// e.g. out of file descriptors: wait instead of spinning
+			flog.Warnf("TCP forwarder accept: %v", err)
 			select {
 			case <-ctx.Done():
 				return
-			default:
-				continue
+			case <-time.After(acceptRetry):
 			}
+			continue
 		}
 
 		go func() {
