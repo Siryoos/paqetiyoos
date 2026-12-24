@@ -2,6 +2,7 @@ package kcp
 
 import (
 	"encoding/binary"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -38,6 +39,9 @@ func TestLostFastRetransmitIsRepeated(t *testing.T) {
 			}
 			return oneWay
 		}
+		// Timers run their callbacks in another goroutine, so every access to
+		// the two state machines takes this lock; the race detector checks it.
+		var mu sync.Mutex
 		victimSN, sent := int64(-1), []time.Duration{}
 		a = kcp.NewKCP(1, func(buf []byte, size int) {
 			p := append([]byte(nil), buf[:size]...)
@@ -51,11 +55,19 @@ func TestLostFastRetransmitIsRepeated(t *testing.T) {
 				}
 				q = q[kcp.IKCP_OVERHEAD+n:]
 			}
-			time.AfterFunc(oneWay, func() { b.Input(p, kcp.IKCP_PACKET_REGULAR, false) })
+			time.AfterFunc(oneWay, func() {
+				mu.Lock()
+				defer mu.Unlock()
+				b.Input(p, kcp.IKCP_PACKET_REGULAR, false)
+			})
 		})
 		b = kcp.NewKCP(1, func(buf []byte, size int) {
 			p := append([]byte(nil), buf[:size]...)
-			time.AfterFunc(ackDelay(), func() { a.Input(p, kcp.IKCP_PACKET_REGULAR, false) })
+			time.AfterFunc(ackDelay(), func() {
+				mu.Lock()
+				defer mu.Unlock()
+				a.Input(p, kcp.IKCP_PACKET_REGULAR, false)
+			})
 		})
 		for _, k := range []*kcp.KCP{a, b} {
 			k.NoDelay(0, 30, 2, 1) // mode "fast"
@@ -68,6 +80,7 @@ func TestLostFastRetransmitIsRepeated(t *testing.T) {
 		next, sn := time.Duration(0), int64(0)
 		buf := make([]byte, 2048)
 		for time.Since(start) < warmup+90*time.Second && delivered == 0 {
+			mu.Lock()
 			now := time.Since(start)
 			if now >= next { // a keepalive every 2 s
 				msg := "nop"
@@ -89,6 +102,7 @@ func TestLostFastRetransmitIsRepeated(t *testing.T) {
 					delivered = time.Since(start)
 				}
 			}
+			mu.Unlock()
 			time.Sleep(tick)
 			synctest.Wait()
 		}

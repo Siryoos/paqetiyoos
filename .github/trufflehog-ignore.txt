@@ -1,2 +1,6 @@
 # Findings of .github/scripts/secrets.sh that are not secrets, one exact commit:file:detector:line each. Look at the
 # value before you add a line, and say here what it is. If it is a secret, revoke it instead.
+
+# The name of a CI runner in an old handoff note. The Gitlab detector takes any word of 20 to 22 token characters near
+# "GitLab" for an access token. It is a descriptive name without a token prefix, and dc501ea removed it from the note.
+01f62170d457995155cbd36d0a02d52e59c95ec7:docs/production/NEXT-SESSION.md:Gitlab:61

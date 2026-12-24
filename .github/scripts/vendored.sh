@@ -8,7 +8,7 @@ grep -qF "github.com/xtaci/kcp-go/v5 $version => ./third_party/kcp-go" go.mod
 src=$(cd / && GOFLAGS=-mod=mod go mod download -json "github.com/xtaci/kcp-go/v5@$version" | jq -r .Dir)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp -r "$src/." "$tmp/"
+cp -R "$src/." "$tmp/"
 chmod -R u+w "$tmp"
 patch -s -d "$tmp" -p1 < third_party/kcp-go/PATCH.diff
 (cd "$tmp" && find . -name '*_test.go' -delete && rm -rf examples assets wireshark ./*.md .gitignore .travis.yml .github)
