@@ -1,0 +1,82 @@
+{{- if .Values.testJob.enabled }}
+{{- $tunnel := eq .Values.testJob.mode "tunnel" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "paqet.fullname" . }}-test-{{ .Values.testJob.mode }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ .Values.testJob.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: {{ .Values.testJob.ttlSecondsAfterFinished }}
+  template:
+    metadata:
+      labels:
+        {{- include "paqet.labels" . | nindent 8 }}
+        app.kubernetes.io/component: test
+        {{- if $tunnel }}
+        paqet.io/transport-client: "true"
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "paqet.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if $tunnel }}
+      initContainers:
+        # Native sidecar: its SOCKS5 listener stays on this pod's loopback.
+        - name: paqet
+          restartPolicy: Always
+          image: {{ include "paqet.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            {{- include "paqet.transportEnv" (dict "root" . "role" .Values.client) | nindent 12 }}
+          securityContext:
+            {{- include "paqet.transportSecurity" (dict "root" . "role" .Values.client) | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /readyz, port: {{ .Values.client.healthPort }}}
+            failureThreshold: {{ .Values.probes.startupFailureThreshold }}
+            periodSeconds: {{ .Values.probes.startupPeriodSeconds }}
+          resources:
+            {{- toYaml .Values.client.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "paqet.clientMounts" . | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: transfer
+          image: {{ include "paqet.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # labtool verifies sha256 end to end but exits 0 on failed transfers,
+          # so its JSON result is asserted here.
+          command: ["/bin/sh", "-euc"]
+          args:
+            - |
+              ip="$(getent ahostsv4 {{ include "paqet.testServerName" . }}.{{ .Release.Namespace }}.svc | awk 'NR==1{print $1}')"
+              [ -n "$ip" ] || { echo "test server did not resolve" >&2; exit 1; }
+              for dir in down up; do
+                out="$(labtool fetch -socks {{ ternary .Values.client.socksListen "direct" $tunnel }} -target "$ip:{{ .Values.testServer.port }}" -dir "$dir" -size {{ mul .Values.testJob.sizeMiB 1048576 }} -conns {{ .Values.testJob.conns }})"
+                echo "$out"
+                echo "$out" | grep -q '"ok":{{ .Values.testJob.conns }},"fail":0,'
+              done
+          securityContext:
+            {{- include "paqet.unprivileged" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.testJob.resources | nindent 12 }}
+      {{- if $tunnel }}
+      volumes:
+        {{- include "paqet.clientVolumes" . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -1,5 +1,5 @@
-# PacketUse logical environment. Git-managed declarative namespace.
-# It is isolated from Aidin workloads; no cluster-wide resources are managed here.
+# Dedicated namespace for synthetic Paqetiyoos staging. Nothing outside this
+# namespace is managed from this folder.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -8,10 +8,12 @@ metadata:
     kubernetes.io/metadata.name: packetuse
     app.kubernetes.io/part-of: paqetiyoos
     environment: packetuse
-    # Staging workloads need NET_RAW for libpcap and drop all other
-    # capabilities; restricted Pod Security would reject NET_RAW.
+    # `baseline` does NOT allow added NET_RAW, so the raw-packet pods are
+    # rejected at this level. Changing it is an owner decision; see
+    # docs/production/KUBERNETES.md#pod-security-and-net_raw.
     pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/warn: baseline
   annotations:
     paqetiyoos.io/owner: platform-transport
     paqetiyoos.io/traffic-policy: synthetic-internal-only

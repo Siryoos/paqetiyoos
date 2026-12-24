@@ -1,4 +1,5 @@
 {{- if .Values.server.enabled }}
+{{- $rt := .Values.server.runtimeAccounts }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,16 +9,15 @@ metadata:
     {{- include "paqet.labels" . | nindent 4 }}
     app.kubernetes.io/component: server
 spec:
-  replicas: {{ .Values.server.replicas }}
+  replicas: 1
   revisionHistoryLimit: 3
+  # Two servers must never own the same account state at once.
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+    type: Recreate
   selector:
     matchLabels:
-      {{- include "paqet.serverSelectorLabels" . | nindent 6 }}
+      {{- include "paqet.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: server
   template:
     metadata:
       labels:
@@ -31,23 +31,18 @@ spec:
     spec:
       serviceAccountName: {{ include "paqet.serviceAccountName" . }}
       automountServiceAccountToken: false
+      enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ add .Values.server.drainSeconds 10 }}
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 65532
-        runAsGroup: 65532
-        fsGroup: 65532
-        seccompProfile:
-          type: RuntimeDefault
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: paqet
           image: {{ include "paqet.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: ["run", "-c", "/etc/paqet/config.yaml"]
           ports:
             - name: raw
               containerPort: {{ .Values.server.port }}
@@ -55,31 +50,15 @@ spec:
             - name: health
               containerPort: {{ .Values.server.healthPort }}
               protocol: TCP
-          env:
-            - name: PAQET_INTERFACE
-              value: {{ .Values.server.interface | quote }}
-            - name: PAQET_CONFIG
-              value: /run/paqet/config.yaml
-            - name: PAQET_CONFIG_TEMPLATE
-              value: /etc/paqet/config.yaml.tmpl
-            - name: PAQET_ROLE
-              value: "server"
-            - name: PAQET_RAW_PORT
-              value: "{{ .Values.server.port }}"
-            {{- if .Values.server.podLocalIptables }}
-            - name: PAQET_POD_LOCAL_IPTABLES
-              value: "1"
+            {{- if .Values.nodeApi.enabled }}
+            - name: node-api
+              containerPort: {{ .Values.nodeApi.port }}
+              protocol: TCP
             {{- end }}
+          env:
+            {{- include "paqet.transportEnv" (dict "root" . "role" .Values.server) | nindent 12 }}
           securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-              add:
-                {{- toYaml .Values.server.capabilities.add | nindent 16 }}
-                {{- if .Values.server.podLocalIptables }}
-                - NET_ADMIN
-                {{- end }}
+            {{- include "paqet.transportSecurity" (dict "root" . "role" .Values.server) | nindent 12 }}
           startupProbe:
             httpGet: {path: /livez, port: health}
             failureThreshold: {{ .Values.probes.startupFailureThreshold }}
@@ -100,29 +79,26 @@ spec:
             - name: secrets
               mountPath: /etc/paqet/secrets
               readOnly: true
+            {{- if .Values.transportTLS.enabled }}
+            - name: transport-tls
+              mountPath: /etc/paqet/transport-tls
+              readOnly: true
+            {{- end }}
+            {{- if .Values.nodeApi.enabled }}
+            - name: node-api
+              mountPath: /etc/paqet/node-api
+              readOnly: true
+            {{- end }}
+            {{- if $rt.enabled }}
+            - name: state
+              mountPath: /var/lib/paqet
+            {{- end }}
             - name: run
               mountPath: /run/paqet
             - name: tmp
               mountPath: /tmp
         {{- if .Values.metricsRelay.enabled }}
-        - name: metrics-relay
-          image: {{ include "paqet.image" . }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/usr/bin/socat"]
-          args:
-            - "TCP-LISTEN:{{ .Values.server.metricsRelayPort }},fork,reuseaddr"
-            - "TCP:127.0.0.1:{{ .Values.server.metricsPort }}"
-          ports:
-            - name: metrics
-              containerPort: {{ .Values.server.metricsRelayPort }}
-              protocol: TCP
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            {{- toYaml .Values.metricsRelay.resources | nindent 12 }}
+        {{- include "paqet.metricsRelayContainer" (dict "root" . "role" .Values.server) | nindent 8 }}
         {{- end }}
       volumes:
         - name: config
@@ -131,21 +107,52 @@ spec:
         - name: secrets
           secret:
             secretName: {{ .Values.server.secretName }}
-            defaultMode: 0444
+            defaultMode: 0440
+        {{- if .Values.transportTLS.enabled }}
+        - name: transport-tls
+          secret:
+            secretName: {{ .Values.transportTLS.secretName }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if .Values.nodeApi.enabled }}
+        - name: node-api
+          secret:
+            secretName: {{ .Values.nodeApi.secretName }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if $rt.enabled }}
+        - name: state
+          {{- if $rt.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-state" (include "paqet.serverName" .)) $rt.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {sizeLimit: 64Mi}
+          {{- end }}
+        {{- end }}
         - name: run
-          emptyDir: {}
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
         - name: tmp
-          emptyDir: {}
-      {{- with .Values.server.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.server.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.server.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+          emptyDir: {sizeLimit: 16Mi}
+      {{- include "paqet.scheduling" .Values.server | nindent 6 }}
+{{- if and $rt.enabled $rt.persistence.enabled (not $rt.persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "paqet.serverName" . }}-state
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+  annotations:
+    # Holds the billing counters: never removed by an uninstall.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $rt.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $rt.persistence.size }}
+{{- end }}
 {{- end }}

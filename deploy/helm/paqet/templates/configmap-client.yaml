@@ -1,4 +1,4 @@
-{{- if .Values.client.enabled }}
+{{- if eq (include "paqet.needsClientConfig" .) "true" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -29,6 +29,14 @@ data:
         mode: fast
         block: aes-128-gcm
         key_file: "/etc/paqet/secrets/{{ .Values.client.kcpKeyFile }}"
+{{- if .Values.transportTLS.enabled }}
+      tls:
+        enabled: true
+        server_spki_sha256:
+{{- range .Values.transportTLS.serverSPKISHA256 }}
+          - {{ . | quote }}
+{{- end }}
+{{- end }}
     security:
       strict: true
     account:

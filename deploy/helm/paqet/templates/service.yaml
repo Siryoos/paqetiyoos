@@ -8,64 +8,67 @@ metadata:
     {{- include "paqet.labels" . | nindent 4 }}
     app.kubernetes.io/component: server
 spec:
-  # Headless so the client resolves the server pod IP directly. Raw-packet
-  # KCP bypasses the kernel TCP stack and must not target a ClusterIP.
+  # Headless so the client resolves the server pod IP. Raw-packet KCP bypasses
+  # the kernel TCP stack and cannot be load-balanced through a virtual IP.
   clusterIP: None
-  publishNotReadyAddresses: true
   selector:
-    {{- include "paqet.serverSelectorLabels" . | nindent 4 }}
+    {{- include "paqet.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: server
   ports:
     - name: raw
       port: {{ .Values.server.port }}
       targetPort: raw
       protocol: TCP
+{{- if .Values.nodeApi.enabled }}
 ---
-{{- end }}
-{{- if .Values.metricsRelay.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "paqet.serverName" . }}-metrics
+  name: {{ include "paqet.serverName" . }}-node-api
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "paqet.labels" . | nindent 4 }}
     app.kubernetes.io/component: server
-    paqet.io/scrape: "true"
 spec:
-  type: {{ .Values.service.metrics.type }}
+  type: ClusterIP
   selector:
-    {{- include "paqet.serverSelectorLabels" . | nindent 4 }}
+    {{- include "paqet.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: server
   ports:
-    - name: metrics
-      port: {{ .Values.service.metrics.port }}
-      targetPort: metrics
+    - name: node-api
+      port: {{ .Values.nodeApi.port }}
+      targetPort: node-api
       protocol: TCP
-    - name: health
-      port: {{ .Values.service.health.port }}
-      targetPort: health
-      protocol: TCP
-{{- if .Values.client.enabled }}
+{{- end }}
+{{- end }}
+{{- range $role := list "server" "client" }}
+{{- if (index $.Values $role).enabled }}
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "paqet.clientName" . }}-metrics
-  namespace: {{ .Release.Namespace }}
+  name: {{ include "paqet.fullname" $ }}-{{ $role }}-metrics
+  namespace: {{ $.Release.Namespace }}
   labels:
-    {{- include "paqet.labels" . | nindent 4 }}
-    app.kubernetes.io/component: client
+    {{- include "paqet.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
     paqet.io/scrape: "true"
 spec:
-  type: {{ .Values.service.metrics.type }}
+  type: ClusterIP
+  # Scrape while not ready too: that is when the metrics matter.
+  publishNotReadyAddresses: true
   selector:
-    {{- include "paqet.clientSelectorLabels" . | nindent 4 }}
+    {{- include "paqet.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $role }}
   ports:
+    {{- if $.Values.metricsRelay.enabled }}
     - name: metrics
-      port: {{ .Values.service.metrics.port }}
+      port: {{ $.Values.service.metricsPort }}
       targetPort: metrics
       protocol: TCP
+    {{- end }}
     - name: health
-      port: {{ .Values.service.health.port }}
+      port: {{ $.Values.service.healthPort }}
       targetPort: health
       protocol: TCP
 {{- end }}

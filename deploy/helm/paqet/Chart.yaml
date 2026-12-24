@@ -1,7 +1,8 @@
 apiVersion: v2
 name: paqet
-description: Paqetiyoos raw-packet KCP transport (staging/strict profile) for the packetuse namespace
+description: Paqetiyoos raw-packet KCP transport, strict profile
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.3.0-rc.1"
-kubeVersion: ">=1.27.0-0"
+# Native sidecars (test Job) need 1.29.
+kubeVersion: ">=1.29.0-0"
