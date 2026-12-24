@@ -59,6 +59,41 @@ jobs:
       - run: go test -race -count=1 ./...
       - run: go test -run xxx -fuzz FuzzRead -fuzztime 30s ./internal/protocol
 
+  repeat-server-tests:
+    # On demand, by "[repeat server]" in the commit message: counts how often the server tests fail, here and on an older
+    # commit that is known to be flaky. The whole package is repeated because the tests influence each other.
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[repeat server]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+        ref: ["${{ github.sha }}", fc4e9642f667b0995796f023b7616c17dc2c8f14]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: Twenty separate runs
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          go test -race -c -o server.test ./internal/server
+          cd internal/server
+          failed=0
+          for i in $(seq 20); do
+            if ! ../../server.test -test.timeout 5m > "$RUNNER_TEMP/out" 2>&1; then
+              failed=$((failed + 1)); echo "run $i failed"; grep -E -A2 -e '--- FAIL|DATA RACE|^panic' "$RUNNER_TEMP/out" || tail -20 "$RUNNER_TEMP/out"
+            fi
+          done
+          echo "RESULT ${REF:0:7}: $failed of 20 runs failed" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$REF" != "$GITHUB_SHA" ] || [ "$failed" = 0 ]
+
   dependencies:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
