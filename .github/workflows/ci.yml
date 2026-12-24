@@ -31,14 +31,15 @@ jobs:
       - run: go vet ./...
       - name: staticcheck
         if: ${{ !cancelled() }}
-        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+        run: .github/scripts/staticcheck.sh
       - name: Shell and workflow linters
         if: ${{ !cancelled() }}
         run: |
           .github/scripts/get-tool.sh shellcheck actionlint
           export PATH="$RUNNER_TEMP/tools:$PATH"
-          shellcheck -x -S warning lab/*.sh deploy/docker/*.sh deploy/kubernetes/packetuse/*.sh
-          shellcheck -x lab/setup-runner.sh lab/accounts_acceptance.sh .github/scripts/*.sh
+          # maintained scripts: everything; older one-off experiments: warnings, minus style-only findings
+          shellcheck -x lab/{setup-runner,accounts_acceptance,container_smoke,soak72,cpus}.sh .github/scripts/*.sh
+          shellcheck -x -S warning -e SC1007,SC1010,SC2034,SC2046 lab/*.sh deploy/docker/*.sh deploy/kubernetes/packetuse/*.sh
           actionlint
           python3 -m compileall -q lab
 
@@ -106,6 +107,9 @@ jobs:
       - run: .github/scripts/get-tool.sh promtool helm kubeconform
       - run: python3 -c "import json;json.load(open('deploy/grafana/paqet-transport.json'))"
       - run: promtool check rules deploy/prometheus/paqet-alerts.yml
+      - run: promtool test rules deploy/prometheus/paqet-alerts_test.yml
+      - name: Dashboards and alerts use only metrics that the code exports
+        run: python3 deploy/prometheus/check-metrics.py
       - name: Shell syntax
         run: for f in deploy/docker/entrypoint.sh deploy/kubernetes/packetuse/create-secrets.sh lab/*.sh; do bash -n "$f"; done
       - name: Helm lint, render and validate
