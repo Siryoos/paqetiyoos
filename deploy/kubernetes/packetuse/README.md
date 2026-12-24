@@ -25,6 +25,10 @@ Put cluster-specific values (for example `serviceMonitor.labels`) in a second `-
 file outside the repository. Where Helm may store releases, use
 `helm upgrade --install` and `helm test` instead of the template/apply pair.
 
+Then render again without `--set testJob.enabled=false` and apply the Job. It
+creates the staging account and moves data; the client pod restarts until the
+account exists.
+
 Under Pod Security `baseline` the server and client pods are rejected because
 they add NET_RAW. Until the owner decides on that, only the test server and the
 direct test Job can run:

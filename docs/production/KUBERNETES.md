@@ -23,15 +23,27 @@ packet socket without it. What did run is listed under [Results](#results).
 | PDB | `maxUnavailable: 1`; with one replica `minAvailable: 1` would block node drains |
 | Quota | 2 CPU, 2 GiB, no GPU |
 
-`transportTLS`, `nodeApi` and `server.runtimeAccounts` follow `NODE-API.md` and
-are off by default: the image pinned today does not implement them, and the
-config loader ignores unknown keys, so enabling them there has **no effect and
-gives no error**. Newer images refuse the strict profile without TLS, so set
-`transportTLS` together with the image. They are rendered and schema-checked, not exercised.
+TLS is always on: the strict profile refuses to start without it. The server
+reads its certificate from the `paqet-transport-tls` Secret, and the client reads
+the pin of that key from its own Secret (`server-spki`), or from
+`transportTLS.serverSPKISHA256`.
 
-Runtime account state is an `emptyDir` (a new epoch after every pod replacement)
-unless `server.runtimeAccounts.persistence.enabled` is set. The PVC is kept on
-uninstall because it holds billing counters.
+Runtime accounts and the node API are on by default (`NODE-API.md`). Account state
+is on a PVC, kept on uninstall because it holds billing counters; staging uses an
+`emptyDir`, so every pod replacement starts a new epoch. A client cannot connect
+until its account has been created. In staging the test Job does that.
+
+**The digest in `values.yaml` is still the old image**, which predates all of this
+and cannot start (see below). Replace it with the first published image that
+contains this chart.
+
+## Configuration check
+
+Rendering does not catch a configuration that the binary rejects. The image build
+runs `deploy/helm/check-config.py` (Dockerfile stage `chart-check`): it starts the
+binary with the rendered default and staging configuration, checks readiness, the
+node API and account provisioning, and requires a refusal when TLS is removed. The
+build fails otherwise.
 
 ## Pod Security and NET_RAW
 
@@ -76,7 +88,8 @@ INVALID and drop them. `podLocalIptables` (adds NET_ADMIN) handles only the firs
 
 ## Results
 
-Synthetic, image digest `sha256:1bd32ba3...`, only pods without NET_RAW.
+Synthetic, on 2026-12-24, with the previous chart version and image digest
+`sha256:1bd32ba3...`; only pods without NET_RAW.
 
 | Check | Result |
 |---|---|
@@ -100,8 +113,6 @@ tools). The fix is in `deploy/docker/entrypoint.sh`; the run above mounted it.
 
 ## Before the tunnel can be tested
 
-1. Build an image that contains the entrypoint fix, and set `image.digest`.
-2. If that image contains the TLS change, enable `transportTLS` with the pin
-   printed by `create-secrets.sh`.
-3. Owner decision on the Pod Security label.
-4. Install, then run the test Job in `tunnel` mode.
+1. Publish an image from this revision, and set `image.digest`.
+2. Owner decision on the Pod Security label.
+3. Create new Secrets, install, then run the test Job in `tunnel` mode.
