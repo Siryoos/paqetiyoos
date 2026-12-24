@@ -1,0 +1,128 @@
+name: Lab matrix
+# Compares the tree under test with the previous known-good build and with master, interleaved on the same runner.
+# Shared-runner numbers are comparative only. workflow_dispatch works once this file is on the default branch;
+# until then put "[matrix full]" or "[matrix slow]" in the head commit message of a push to run the larger sets.
+on:
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Cell set
+        type: choice
+        options: [smoke, slow, full]
+        default: full
+      reps:
+        description: Repetitions per cell and build (0 = default)
+        type: number
+        default: 0
+  push:
+    branches: ["dev/**"]
+    paths:
+      - "lab/matrix.py"
+      - "lab/labnet.py"
+      - "lab/labtool/**"
+      - "internal/tnet/**"
+      - "internal/socket/**"
+      - ".github/workflows/lab-matrix.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      shards: ${{ steps.p.outputs.shards }}
+      set: ${{ steps.p.outputs.set }}
+    steps:
+      - id: p
+        env:
+          INPUT_SET: ${{ inputs.set }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set=${INPUT_SET:-smoke}
+          case "$MESSAGE" in *"[matrix full]"*) set=full ;; *"[matrix slow]"*) set=slow ;; esac
+          case $set in
+            full) shards='[{"set":"full","shard":"1/4"},{"set":"full","shard":"2/4"},{"set":"full","shard":"3/4"},{"set":"full","shard":"4/4"},{"set":"slow","shard":"1/2"},{"set":"slow","shard":"2/2"}]' ;;
+            slow) shards='[{"set":"slow","shard":"1/2"},{"set":"slow","shard":"2/2"}]' ;;
+            *) shards='[{"set":"smoke","shard":"1/2"},{"set":"smoke","shard":"2/2"}]' ;;
+          esac
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "set=$set" >> "$GITHUB_OUTPUT"
+
+  build:
+    uses: ./.github/workflows/lab-build.yml
+
+  run:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lab-binaries
+          path: ${{ runner.temp }}/bin
+      - name: Prepare the runner
+        run: |
+          (cd "$RUNNER_TEMP/bin" && sha256sum -c SHA256SUMS)
+          sudo CI=1 lab/setup-runner.sh "$RUNNER_TEMP/bin"
+      - name: Run cells
+        env:
+          SET: ${{ matrix.set }}
+          SHARD: ${{ matrix.shard }}
+          REPS: ${{ inputs.reps || 0 }}
+        run: sudo python3 /opt/matrix.py run --set "$SET" --shard "$SHARD" --reps "$REPS" --out "$RUNNER_TEMP/matrix"
+      - id: name
+        if: always()
+        env:
+          NAME: matrix-${{ matrix.set }}-${{ matrix.shard }}
+        run: |
+          sudo chown -R "$USER" "$RUNNER_TEMP/matrix"
+          echo "name=${NAME//\//of}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: ${{ runner.temp }}/matrix
+          retention-days: 90
+          if-no-files-found: error
+
+  report:
+    needs: [plan, run]
+    if: always() && needs.run.result != 'skipped' && needs.run.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: matrix-*
+          path: ${{ runner.temp }}/in
+      - name: Summarise and gate
+        run: |
+          status=0
+          python3 lab/matrix.py report --gate "$RUNNER_TEMP"/in/* > "$RUNNER_TEMP/summary.md" || status=$?
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          mkdir "$RUNNER_TEMP/report"
+          cp "$RUNNER_TEMP/summary.md" "$RUNNER_TEMP"/in/*/summary.json "$RUNNER_TEMP/report/"
+          cat "$RUNNER_TEMP"/in/*/results.jsonl > "$RUNNER_TEMP/report/results.jsonl"
+          exit $status
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: matrix-report
+          path: ${{ runner.temp }}/report
+          retention-days: 90
+          if-no-files-found: error

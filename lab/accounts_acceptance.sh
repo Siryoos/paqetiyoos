@@ -256,14 +256,14 @@ stop_client
 
 # ---- refused per stream: the client itself must be up, the transfers must fail, the server must have counted it
 expect_streams_refused() { # check-name detail-prefix [client log pattern]
-  local r0 r1 r seen=1
+  local r0 r1 r seen=1 why=""
   r0=$(smetric paqet_account_streams_rejected_total)
   r=$(fetch -dir down -size 65536 -conns 2 -repeat 1 -timeout 20s)
   r1=$(smetric paqet_account_streams_rejected_total)
-  if [ -n "${3:-}" ]; then grep -q "$3" "$CLI_LOG" || seen=0; fi
+  if [ -n "${3:-}" ]; then grep -q "$3" "$CLI_LOG" || seen=0; why="; refusal reason in client log=$seen"; fi
   EV_OK=$(yes_if eval 'jq_ok "$r" "ok == 0 and bytes == 0 and fail == 2" && num_gt "$r1" "$r0" && [ $seen = 1 ]')
   EV_SYMPTOM=$(yes_if eval 'jq_ok "$r" "ok == 2 and fail == 0" && [ "$r1" = "$r0" ]')
-  EV_DETAIL="$2; streams_rejected $r0 -> $r1; reason_in_client_log=$seen; $r"
+  EV_DETAIL="$2; streams_rejected $r0 -> $r1$why; $r"
 }
 if start_client "" ""; then
   expect_streams_refused require_auth "client without account"

@@ -11,6 +11,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"math/rand"
 	"net"
 	"os"
+	"os/signal"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -286,8 +288,11 @@ func probe(socks, target string, dur, interval, timeout time.Duration) {
 	var mu sync.Mutex
 	var recs []rec
 	var wg sync.WaitGroup
-	end := time.Now().Add(dur)
-	for time.Now().Before(end) {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt) // stop early, still report
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, dur)
+	defer cancel()
+	for ctx.Err() == nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -297,7 +302,10 @@ func probe(socks, target string, dur, interval, timeout time.Duration) {
 			recs = append(recs, rec{unix(t0), unix(time.Now()), err == nil})
 			mu.Unlock()
 		}()
-		time.Sleep(interval)
+		select {
+		case <-time.After(interval):
+		case <-ctx.Done():
+		}
 	}
 	wg.Wait()
 	sort.Slice(recs, func(i, j int) bool { return recs[i].T < recs[j].T })
