@@ -5,7 +5,6 @@ import (
 	"net"
 
 	"github.com/xtaci/kcp-go/v5"
-	"github.com/xtaci/smux"
 
 	"paqet/internal/conf"
 	"paqet/internal/socket"
@@ -18,20 +17,22 @@ func Dial(addr *net.UDPAddr, cfg *conf.KCP, netCfg conf.Network) (tnet.Conn, err
 	if err != nil {
 		return nil, fmt.Errorf("kcp: failed to create packetconn: %w", err)
 	}
+	return DialOn(addr, cfg, packetConn)
+}
 
+// DialOn is Dial over an existing packet conn, which the returned Conn owns.
+// With cfg.TLS set it returns only after the TLS handshake has succeeded.
+func DialOn(addr *net.UDPAddr, cfg *conf.KCP, packetConn net.PacketConn) (tnet.Conn, error) {
 	conn, err := kcp.NewConn(addr.String(), cfg.Block, cfg.Dshard, cfg.Pshard, packetConn)
 	if err != nil {
 		packetConn.Close()
 		return nil, fmt.Errorf("kcp: failed to dial connection: %w", err)
 	}
-	aplConf(conn, cfg)
-
-	sess, err := smux.Client(conn, smuxConf(cfg))
+	c, err := newConn(conn, cfg, true)
 	if err != nil {
-		conn.Close()
 		packetConn.Close()
-		return nil, fmt.Errorf("kcp: failed to create smux session: %w", err)
+		return nil, err
 	}
-
-	return &Conn{packetConn, conn, sess, autoStop(conn, cfg)}, nil
+	c.PacketConn = packetConn
+	return c, nil
 }

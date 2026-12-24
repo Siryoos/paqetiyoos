@@ -35,13 +35,14 @@ const (
 	PEXITL PType = 0x0A
 	// PAUTH authenticates a transport session to a server account. It is sent
 	// as a control stream before any proxy stream; the server answers PACK
-	// (AckOK on success, AckUnauthorized/AckDisabled/AckExpired otherwise).
+	// (AckOK on success, AckUnauthorized/AckDisabled/AckExpired/AckQuota
+	// otherwise).
 	// Opt-in and wire-compatible: servers without accounts ignore it only if
 	// accounts are disabled; legacy clients never send it.
 	PAUTH PType = 0x0B
 )
 
-// PACK status codes for PTCPX.
+// PACK status codes.
 const (
 	AckOK           byte = 0
 	AckDialFailed   byte = 1
@@ -51,6 +52,7 @@ const (
 	AckUnauthorized byte = 5
 	AckDisabled     byte = 6
 	AckExpired      byte = 7
+	AckQuota        byte = 8
 )
 
 const (

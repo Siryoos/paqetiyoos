@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"crypto/tls"
 	"fmt"
 	"os"
 	"slices"
@@ -45,6 +46,8 @@ type KCP struct {
 	Smuxkalive   time.Duration  `yaml:"-"`
 	Smuxktimeout time.Duration  `yaml:"-"`
 	Block        kcp.BlockCrypt `yaml:"-"`
+	// TLS is built from transport.tls during validation; nil = off.
+	TLS *tls.Config `yaml:"-"`
 }
 
 func (k *KCP) setDefaults(role string) {
