@@ -13,12 +13,16 @@ import labnet
 from labnet import Lab, Link, Proc, binary, describe, jain, log, recovery, scrape
 
 BUILDS = ["base", "prev", "new"]  # master 625b549, 1.0.0 record 08cb80b, the tree under test
+# The tree under test with other window settings on both ends. autownd never goes below the configured windows, so with the
+# default windows (1024) a low target changes nothing; the "low floor" variant is the one in which it can act.
+VARIANTS = {"new-wnd128": {"sndwnd": 128, "rcvwnd": 128}, "new-autownd1": {"autownd_mbps": 1},
+            "new-autownd1-lowfloor": {"autownd_mbps": 1, "sndwnd": 32, "rcvwnd": 128}}
 WINDOW = 1024 * 1300  # default KCP window in payload bytes
 
 
 def cell(name, rtt, loss, mbps, dir="down", streams=1, clients=1, conn=1, secs=10, size=None, queue_packets=None, queue_ms=200,
-         jitter=0, account=False, heavy=None, fault=None, fault_s=0, op_timeout=300, sets=("full",), reps=None):
-    c = dict(locals()); c["sets"] = list(sets)
+         jitter=0, account=False, heavy=None, fault=None, fault_s=0, op_timeout=300, sets=("full",), reps=None, variants=()):
+    c = dict(locals()); c["sets"], c["variants"] = list(sets), list(variants) or BUILDS
     return c
 
 
@@ -54,6 +58,12 @@ CELLS = [
     cell("slow-400-5-1-up-deep", 400, 5, 1, "up", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("slow",), reps=3),
     cell("slow-400-5-1-down-200ms", 400, 5, 1, "down", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
     cell("slow-400-5-1-up-200ms", 400, 5, 1, "up", streams=2, size=2 << 20, jitter=5, sets=("slow",), reps=3),
+    # Is the deep-queue failure caused by the amount of data one session keeps queued? Same cell, smaller windows.
+    cell("window-400-5-1-down-deep", 400, 5, 1, "down", streams=2, size=2 << 20, queue_packets=3000, jitter=5, sets=("window-slow",), reps=2,
+         variants=BUILDS + list(VARIANTS)),
+    # What the small window costs where the path is good.
+    cell("window-fast-down", 20, 0, 500, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-wnd128")),
+    cell("window-wan-down", 100, 1, 100, streams=8, sets=("window-fast",), reps=3, variants=("new", "new-wnd128")),
 ]
 
 
@@ -89,17 +99,18 @@ def transfers(lab, c, size, dur=None):
     return ts
 
 
-def run_cell(c, build, rep, out):
-    path, name = binary(build), c["name"]
+def run_cell(c, variant, rep, out):
+    build, kcp, name = "new" if variant in VARIANTS else variant, VARIANTS.get(variant, {}), c["name"]
+    path = binary(build)
     account = c["account"] and build == "new"
     link = Link(c["rtt"], c["loss"], c["mbps"], c["jitter"], c["queue_ms"], c["queue_packets"])
     size = volume(c)
-    r = {"cell": name, "build": build, "rep": rep, "identity": "account" if account else "anonymous", "status": "ok",
+    r = {"cell": name, "build": variant, "kcp": kcp, "rep": rep, "identity": "account" if account else "anonymous", "status": "ok",
          "netem_limit_packets": link.limit, "bytes_per_stream": size,
          "window_limited": WINDOW * 8 / (c["rtt"] / 1000) * c["conn"] * c["clients"] < c["mbps"] * 1e6,
          **{k: c[k] for k in ("rtt", "loss", "mbps", "jitter", "dir", "streams", "clients", "conn", "heavy", "fault", "fault_s")}}
-    logs = f"{out}/logs/{name}.{build}.{rep}"
-    with Lab(link, logs) as lab:
+    logs = f"{out}/logs/{name}.{variant}.{rep}"
+    with Lab(link, logs, kcp) as lab:
         try:
             lab.start_server(path, accounts=c["clients"] if account else 0, log="info" if c["mbps"] == 1 else "warn")
             r["client_start_s"] = round(lab.start_clients(path, c["clients"], c["conn"], account, log="info" if c["mbps"] == 1 else "warn"), 2)
@@ -205,9 +216,9 @@ def cmd_run(a):
     json.dump(env, open(f"{a.out}/environment.json", "w"), indent=1)
     with open(f"{a.out}/results.jsonl", "a") as f:
         for c in select(a):
-            for rep in range(1, (a.reps or c["reps"] or 2) + 1):
-                k = rep % len(BUILDS)
-                for b in BUILDS[k:] + BUILDS[:k]:  # rotate the order: neither warm-up nor drift may favour one build
+            for rep in range(a.first_rep, a.first_rep + (a.reps or c["reps"] or 2)):
+                vs = c["variants"]; k = rep % len(vs)
+                for b in vs[k:] + vs[:k]:  # rotate the order: neither warm-up nor drift may favour one build
                     try: r = run_cell(c, b, rep, a.out)
                     except Exception as e: r = {"cell": c["name"], "build": b, "rep": rep, "status": "harness-error", "error": repr(e)[-600:]}
                     f.write(json.dumps(r) + "\n"); f.flush()
@@ -238,7 +249,7 @@ def cmd_report(a):
               "| cell | build | recovery s | total outage s | last failing probe s | clean transfer afterwards |", "|---|---|---|---|---|---|"]
     for name in [c["name"] for c in CELLS if c["name"] in by]:
         c = next(c for c in CELLS if c["name"] == name)
-        for n in BUILDS:
+        for n in c["variants"]:
             rs = by[name].get(n, [])
             if not rs: continue
             good = sum(r["status"] == "ok" for r in rs)
@@ -249,13 +260,33 @@ def cmd_report(a):
                 lst = lambda k: ", ".join("never" if r.get(k) is None else str(r[k]) for r in rs)
                 faults.append(f"| {name} | {n} | {lst('recovery_s')} | {lst('outage_s')} | {lst('last_fail_s')} | {sum(not r.get('post_fail', 1) for r in rs)}/{len(rs)} |")
             else:
-                cond = f"{name}<br>{c['rtt']} ms, {c['loss']}%, {c['mbps']} Mbit, {c['dir']}, {c['clients']}x{c['streams']} streams" + (f", conn {c['conn']}" if c["conn"] > 1 else "") + (", window-limited" if rs[0].get("window_limited") else "") if n == BUILDS[0] else ""
+                cond = f"{name}<br>{c['rtt']} ms, {c['loss']}%, {c['mbps']} Mbit, {c['dir']}, {c['clients']}x{c['streams']} streams" + (f", conn {c['conn']}" if c["conn"] > 1 else "") + (", window-limited" if rs[0].get("window_limited") else "") if n == c["variants"][0] else ""
                 out.append(f"| {cond} | {n} | {good}/{len(rs)} | " + " | ".join(show(med(rs, k)) for k, _ in COLS) + " |")
-    out += [""] + faults + ["", "### Problems", ""] + ([f"- {x}" for x in bad] or ["none"])
+    out += window_table(by) + [""] + faults + ["", "### Problems", ""] + ([f"- {x}" for x in bad] or ["none"])
     print("\n".join(out))
     json.dump(summary, open(f"{a.dirs[0]}/summary.json", "w"), indent=1)
     gate = [x for x in bad if x.startswith("GATE")]
     if gate and a.gate: print("\n".join(gate), file=sys.stderr); sys.exit(1)
+
+
+def window_table(by):
+    names = [c["name"] for c in CELLS if c["name"].startswith("window-") and c["name"] in by]
+    if not names: return []
+    out = ["", "### Window variants", "", "Goodput covers completed runs only: median (min to max). Probes are pooled over all runs, 30 s timeout each.", "",
+           "| cell | variant | runs completed | transfers completed | probes answered | goodput Mbit/s | first failure s, per failed run | sessions replaced |", "|---|---|---|---|---|---|---|---|"]
+    for name in names:
+        for v in next(c for c in CELLS if c["name"] == name)["variants"]:
+            rs = by[name].get(v, [])
+            if not rs: continue
+            tot = lambda k: sum(r.get(k) or 0 for r in rs)
+            good = [r["goodput_mbps"] for r in rs if r["status"] == "ok"]
+            po, pn = tot("probe_ok"), tot("probe_ok") + tot("probe_fail")
+            rec = [r.get("session_recoveries") for r in rs]
+            out.append(f"| {name} | {v} | {len(good)}/{len(rs)} | {tot('ok')}/{tot('ok') + tot('fail')} | {po}/{pn}" + (f" ({100 * po / pn:.0f}%)" if pn else "") + " | "
+                       + (f"{st.median(good):.3g} ({min(good):.3g} to {max(good):.3g})" if good else "none completed") + " | "
+                       + (", ".join(str(r["first_fail_s"]) for r in rs if r.get("first_fail_s") is not None) or "-") + " | "
+                       + ("n/a" if None in rec else f"{sum(rec):.0f}") + " |")
+    return out
 
 
 def summary_bad(by):
@@ -277,8 +308,8 @@ def summary_bad(by):
 def main():
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     for n in ("run", "list"):
-        q = s.add_parser(n); q.add_argument("--set", default="smoke", choices=["smoke", "full", "slow", "all"]); q.add_argument("--shard", default="1/1"); q.add_argument("--cells", default="")
-        q.add_argument("--reps", type=int, default=0); q.add_argument("--out", default="/results/matrix")
+        q = s.add_parser(n); q.add_argument("--set", default="smoke", choices=["smoke", "full", "slow", "window-slow", "window-fast", "all"]); q.add_argument("--shard", default="1/1"); q.add_argument("--cells", default="")
+        q.add_argument("--reps", type=int, default=0); q.add_argument("--first-rep", type=int, default=1); q.add_argument("--out", default="/results/matrix")
     q = s.add_parser("report"); q.add_argument("dirs", nargs="+"); q.add_argument("--gate", action="store_true")
     a = p.parse_args()
     if a.cmd == "list": print(*(f"{c['name']}: {volume(c)} bytes/stream" for c in select(a)), sep="\n")
