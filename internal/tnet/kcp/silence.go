@@ -28,6 +28,7 @@ var (
 type peerActivity struct {
 	net.PacketConn
 	peers sync.Map // netip.AddrPort -> *lastHeard
+	sends sync.Map // netip.AddrPort -> *sndLimiter, adaptive_sndwnd only
 }
 
 // lastHeard is the time of the last packet, as nanoseconds since epoch (a
@@ -47,6 +48,18 @@ func (l *lastHeard) silence() time.Duration {
 		return 0
 	}
 	return time.Since(epoch) - time.Duration(at)
+}
+
+// minDataPacket separates data from acknowledgements when counting packets.
+const minDataPacket = 500
+
+func (p *peerActivity) WriteTo(b []byte, addr net.Addr) (int, error) {
+	if len(b) >= minDataPacket {
+		if l, ok := p.sends.Load(peerKey(addr)); ok {
+			l.(*sndLimiter).sent.Add(1)
+		}
+	}
+	return p.PacketConn.WriteTo(b, addr)
 }
 
 func peerKey(a net.Addr) netip.AddrPort {

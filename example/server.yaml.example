@@ -75,6 +75,9 @@ transport:
     # mtu: 1350              # Maximum transmission unit (50-1500)
     # rcvwnd: 1024           # Receive window size (default for server)
     # sndwnd: 1024           # Send window size (default for server)
+    # adaptive_sndwnd: false # Shrink the send window while the round trip time shows a long queue
+                              # (slow links). Each side controls what it sends: the server downloads,
+                              # the client uploads. Needs no support on the other side.
 
     # Encryption settings
     # block: "aes"                    # Encryption: aes, aes-128, aes-128-gcm, aes-192, salsa20, blowfish, twofish, cast5, 3des, tea, xtea, xor, sm4, none, null.

@@ -24,22 +24,29 @@ func slowCfg() *conf.KCP {
 	return c
 }
 
+func udpAddr(c net.PacketConn) *net.UDPAddr { return c.LocalAddr().(*net.UDPAddr) }
+
 // slowPair connects a client and a server over slowLink.
 func slowPair(t *testing.T, seed int64) (cli, srv *Conn, l tnet.Listener) {
 	t.Helper()
+	return slowPairCfg(t, seed, slowCfg())
+}
+
+func slowPairCfg(t *testing.T, seed int64, cfg *conf.KCP) (cli, srv *Conn, l tnet.Listener) {
+	t.Helper()
 	pc := udpSocket(t)
-	l, err := ListenOn(slowCfg(), lab.Wrap(pc, slowLink, seed))
+	l, err := ListenOn(cfg, lab.Wrap(pc, slowLink, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	return slowDial(t, pc.LocalAddr(), seed+100), acceptOne(t, l), l
+	return slowDial(t, udpAddr(pc), cfg, seed+100), acceptOne(t, l), l
 }
 
 // slowDial also opens a stream, so that the server gets to see the session.
-func slowDial(t *testing.T, addr net.Addr, seed int64) *Conn {
+func slowDial(t *testing.T, addr *net.UDPAddr, cfg *conf.KCP, seed int64) *Conn {
 	t.Helper()
-	c, err := DialOn(addr.(*net.UDPAddr), slowCfg(), lab.Wrap(udpSocket(t), slowLink, seed))
+	c, err := DialOn(addr, cfg, lab.Wrap(udpSocket(t), slowLink, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +71,14 @@ func acceptOne(t *testing.T, l tnet.Listener) *Conn {
 // result is the longest time in which nothing was delivered in order.
 func pump(t *testing.T, from, to *Conn) (gap func() time.Duration) {
 	t.Helper()
+	_, gap = pumpCount(t, from, to)
+	return gap
+}
+
+// pumpCount is pump that also counts the bytes. A stream that starts with 'P'
+// is echoed instead.
+func pumpCount(t *testing.T, from, to *Conn) (count *atomic.Int64, gap func() time.Duration) {
+	t.Helper()
 	st, err := from.OpenStrm()
 	if err != nil {
 		t.Fatal(err)
@@ -77,31 +92,41 @@ func pump(t *testing.T, from, to *Conn) (gap func() time.Duration) {
 		}
 	}()
 	var longest, last atomic.Int64
+	count = new(atomic.Int64)
 	start := time.Now()
-	mark := func() {
+	mark := func(n int) {
+		count.Add(int64(n))
 		now := int64(time.Since(start))
 		if g := now - last.Swap(now); g > longest.Load() {
 			longest.Store(g)
 		}
 	}
-	go func() {
-		for {
-			st, err := to.AcceptStrm()
-			if err != nil {
-				return
-			}
-			go func() {
-				buf := make([]byte, 32<<10)
-				for {
-					if _, err := st.Read(buf); err != nil {
-						return
-					}
-					mark()
+	for _, c := range []*Conn{from, to} {
+		go func() {
+			for {
+				st, err := c.AcceptStrm()
+				if err != nil {
+					return
 				}
-			}()
-		}
-	}()
-	return func() time.Duration {
+				go func() {
+					defer st.Close()
+					buf := make([]byte, 32<<10)
+					for {
+						n, err := st.Read(buf)
+						if err != nil {
+							return
+						}
+						if buf[0] == 'P' {
+							st.Write(buf[:1])
+							return
+						}
+						mark(n)
+					}
+				}()
+			}
+		}()
+	}
+	return count, func() time.Duration {
 		return max(time.Duration(longest.Load()), time.Since(start)-time.Duration(last.Load()))
 	}
 }
@@ -158,7 +183,7 @@ func TestNewConnectionSurvivesBacklog(t *testing.T) {
 	old.Close()
 
 	start := time.Now()
-	c := slowDial(t, addr, 8)
+	c := slowDial(t, addr.(*net.UDPAddr), slowCfg(), 8)
 	go echoServer(l)
 	st, err := c.OpenStrm()
 	if err != nil {

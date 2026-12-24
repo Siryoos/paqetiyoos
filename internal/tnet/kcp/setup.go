@@ -47,6 +47,11 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 	if !client {
 		setup.Rcvwnd = min(cfg.Rcvwnd, setupRcvwnd)
 	}
+	var limiter *sndLimiter
+	if cfg.AdaptiveSndwnd {
+		limiter = newSndLimiter(cfg.Sndwnd)
+		setup.Sndwnd = limiter.wnd
+	}
 	aplConf(conn, &setup)
 	heard, forget := peers.watch(conn.RemoteAddr())
 	transport, err := establish(conn, cfg.TLS, client)
@@ -57,7 +62,7 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 	}
 	if !client {
 		heard.touch() // establish has received data, perhaps before the watch
-		conn.SetWindowSize(cfg.Sndwnd, cfg.Rcvwnd)
+		conn.SetWindowSize(0, cfg.Rcvwnd)
 	}
 	newSession := smux.Server
 	if client {
@@ -71,10 +76,18 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 	}
 	done := make(chan struct{})
 	c := &Conn{
-		UDPSession: conn, Session: sess, stopAuto: autoStop(conn, cfg),
+		UDPSession: conn, Session: sess, stopAuto: autoStop(conn, cfg, limiter),
 		heard:         heard,
 		takeoverAfter: max(takeoverSilence, 5*cfg.Smuxkalive),
 		stopWatch:     sync.OnceFunc(func() { close(done); forget() }),
+	}
+	if limiter != nil {
+		key := peerKey(conn.RemoteAddr())
+		peers.sends.Store(key, limiter)
+		go func() {
+			limiter.run(conn, done)
+			peers.sends.CompareAndDelete(key, limiter)
+		}()
 	}
 	if client {
 		c.PacketConn = peers.PacketConn
