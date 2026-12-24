@@ -190,3 +190,29 @@ func containsStr(s, sub string) bool {
 }
 
 var _ = netip.Prefix{}
+
+func TestAccountStateAnswersOnlyForItself(t *testing.T) {
+	c := authConf(2)
+	s := &Server{cfg: c}
+	cs := &connState{}
+	// before authentication: no answer
+	cl := serveStrm(t, s, cs, protocol.Proto{Type: protocol.PACCT})
+	cl.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var r protocol.Proto
+	if err := r.Read(cl); err == nil {
+		t.Fatalf("answered an unauthenticated peer: %+v", r)
+	}
+	if st := readAck(t, serveStrm(t, s, cs, protocol.Proto{Type: protocol.PAUTH, AccountID: "acct-1", Token: "acct-token"})); st != protocol.AckOK {
+		t.Fatalf("status %d", st)
+	}
+	cs.session().AddUp(10)
+	cs.session().AddDown(30)
+	cl = serveStrm(t, s, cs, protocol.Proto{Type: protocol.PACCT})
+	cl.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if err := r.Read(cl); err != nil || r.Type != protocol.PACCTL {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if got, want := string(r.Body), `{"up":10,"down":30,"remaining_bytes":null,"expires_at":"2030-01-01T00:00:00Z"}`; got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

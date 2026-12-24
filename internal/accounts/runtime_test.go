@@ -453,3 +453,17 @@ func TestPutRacingAuthenticate(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowanceNeverGoesBelowZero(t *testing.T) {
+	m := openState(t, t.TempDir())
+	mustPut(t, m, "a", spec(1, func(s *Spec) { s.QuotaTotalBytes = ptr(uint64(100)) }))
+	s, _ := login(t, m, "a", "tok")
+	s.AddUp(30)
+	if al := s.Allowance(); al.Up != 30 || *al.RemainingBytes != 70 || al.ExpiresAt != nil {
+		t.Fatalf("%+v", al)
+	}
+	s.AddDown(90)
+	if al := s.Allowance(); *al.RemainingBytes != 0 {
+		t.Fatalf("remaining %d", *al.RemainingBytes)
+	}
+}

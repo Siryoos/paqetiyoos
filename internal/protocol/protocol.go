@@ -47,6 +47,12 @@ const (
 	// connection's streams. Without an answer (a server that does not know PCLOSE
 	// or has accounts switched off) the client closes all the same.
 	PCLOSE PType = 0x0C
+	// PACCT (no body) asks for the usage, remaining quota and expiry of the
+	// account that this connection has authenticated as. The answer is a PACCTL
+	// whose body is a JSON document. A server that does not know PACCT, or a
+	// connection without an account, gets the stream closed without an answer.
+	PACCT  PType = 0x0D
+	PACCTL PType = 0x0E
 )
 
 // PACK status codes.
@@ -88,7 +94,7 @@ type Proto struct {
 	TCPF []conf.TCPF
 	// Status is the PACK result: 0 = connected, non-zero = dial failed.
 	Status byte
-	// Tag is the exit tag of a PTCPX; Body is the raw PEXITL document.
+	// Tag is the exit tag of a PTCPX; Body is the raw PEXITL or PACCTL document.
 	Tag  string
 	Body []byte
 	// AccountID and Token carry PAUTH credentials. Tokens are never logged.
@@ -148,7 +154,7 @@ func (p *Proto) Write(w io.Writer) error {
 	body := make([]byte, 0, 64)
 
 	switch p.Type {
-	case PPING, PPONG, PCLOSE:
+	case PPING, PPONG, PCLOSE, PACCT:
 		// no body
 
 	case PACK:
@@ -157,7 +163,7 @@ func (p *Proto) Write(w io.Writer) error {
 	case PEXITS:
 		// no body
 
-	case PEXITL:
+	case PEXITL, PACCTL:
 		body = append(body, p.Body...)
 
 	case PAUTH:
@@ -257,13 +263,13 @@ func (p *Proto) Read(r io.Reader) error {
 	}
 
 	switch p.Type {
-	case PPING, PPONG, PCLOSE:
+	case PPING, PPONG, PCLOSE, PACCT:
 		return nil
 
 	case PEXITS:
 		return nil
 
-	case PEXITL:
+	case PEXITL, PACCTL:
 		p.Body = body
 		return nil
 

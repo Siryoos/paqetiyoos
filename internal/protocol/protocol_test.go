@@ -16,6 +16,7 @@ func TestRoundTrip(t *testing.T) {
 		{Type: PACK, Status: 0}, {Type: PACK, Status: 1},
 		{Type: PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: "example.com", Port: 443}},
 		{Type: PEXITS}, {Type: PEXITL, Body: []byte(`{"exits":[]}`)},
+		{Type: PACCT}, {Type: PACCTL, Body: []byte(`{"up":1}`)},
 	}
 	for _, c := range cases {
 		var buf bytes.Buffer
@@ -45,6 +46,8 @@ func TestHeaderStableForLegacyTypes(t *testing.T) {
 func FuzzRead(f *testing.F) {
 	f.Add([]byte{0x50, 1, 4, 0, 6, 1, 'a', 0, 80})
 	f.Add([]byte{0x50, 1, 7, 0, 1, 0})
+	f.Add([]byte{0x50, 1, 0x0D, 0, 0})
+	f.Add([]byte{0x50, 1, 0x0E, 0, 2, '{', '}'})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		var p Proto
 		_ = p.Read(bytes.NewReader(b)) // must not panic

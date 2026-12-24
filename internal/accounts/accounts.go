@@ -436,6 +436,29 @@ func (m *Manager) AcquireStream(s *Session) (release func(), err error) {
 	return func() { a.streams.Add(-1) }, nil
 }
 
+// Allowance is what an account may know about itself.
+type Allowance struct {
+	Up   uint64 `json:"up"` // since this node started counting, not per billing period
+	Down uint64 `json:"down"`
+	// RemainingBytes is nil without a quota.
+	RemainingBytes *uint64    `json:"remaining_bytes"`
+	ExpiresAt      *time.Time `json:"expires_at"`
+}
+
+// Allowance returns the current usage and limits of the session's account.
+func (s *Session) Allowance() Allowance {
+	p := s.acct.policy.Load()
+	al := Allowance{Up: s.acct.up.Load(), Down: s.acct.down.Load(), ExpiresAt: p.ExpiresAt}
+	if p.QuotaTotalBytes != nil {
+		var left uint64
+		if used := al.Up + al.Down; used < *p.QuotaTotalBytes {
+			left = *p.QuotaTotalBytes - used
+		}
+		al.RemainingBytes = &left
+	}
+	return al
+}
+
 // CheckQuota returns ErrQuota once the account has used up its allowance.
 func (s *Session) CheckQuota() error {
 	a := s.acct

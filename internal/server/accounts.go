@@ -59,3 +59,16 @@ func (s *Server) handleExits(strm tnet.Strm, sess *accounts.Session) {
 		flog.Errorf("exit list: %v", err)
 	}
 }
+
+// handleAccount answers PACCT with the state of the peer's own account. The
+// request names no account, so there is nothing to ask about anybody else's.
+func (s *Server) handleAccount(strm tnet.Strm, sess *accounts.Session) {
+	if sess == nil {
+		return
+	}
+	body, _ := json.Marshal(sess.Allowance())
+	r := protocol.Proto{Type: protocol.PACCTL, Body: body}
+	if err := r.Write(strm); err != nil {
+		flog.Debugf("account state: %v", err)
+	}
+}

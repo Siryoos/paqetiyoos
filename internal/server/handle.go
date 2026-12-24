@@ -39,6 +39,8 @@ func (s *Server) handleStrm(ctx context.Context, strm tnet.Strm, cs *connState) 
 		s.handleTCPF(strm, &p)
 	case protocol.PEXITS:
 		s.handleExits(strm, cs.session())
+	case protocol.PACCT:
+		s.handleAccount(strm, cs.session())
 	case protocol.PTCP, protocol.PTCPA, protocol.PTCPX, protocol.PUDP:
 		s.handleProxy(ctx, strm, &p, cs)
 	default:
