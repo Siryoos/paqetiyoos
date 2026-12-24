@@ -251,6 +251,9 @@ func (s *slot) redial() {
 			return
 		}
 		wait, refused := s.note(err, attempt, refusals)
+		if !refused && attempt == 0 { // once per outage; the retries are debug output
+			flog.Warnf("session %d cannot reconnect yet: %v", s.id, err)
+		}
 		if refused {
 			attempt, refusals = 0, refusals+1
 		} else {

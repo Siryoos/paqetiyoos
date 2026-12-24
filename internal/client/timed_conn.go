@@ -3,16 +3,21 @@ package client
 import (
 	"context"
 	"fmt"
+	"net"
 	"time"
 
 	"paqet/internal/conf"
 	"paqet/internal/protocol"
+	"paqet/internal/socket"
 	"paqet/internal/tnet"
 	"paqet/internal/tnet/kcp"
 )
 
+// authTimeout covers a reconnect to a server that is still sending the backlog
+// of the previous session: on a 1 Mbit/s bottleneck one KCP window queues for
+// about 11 s, retransmissions extend that, and the PACK waits behind it.
 var (
-	authTimeout = 10 * time.Second
+	authTimeout = 30 * time.Second
 	tcpfTimeout = 10 * time.Second
 )
 
@@ -32,9 +37,29 @@ func (tc *timedConn) createConn(ctx context.Context) (tnet.Conn, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	conn, err := kcp.Dial(tc.cfg.Server.Addr, tc.cfg.Transport.KCP, tc.cfg.Network)
+	nCfg := tc.cfg.Network
+	pc, err := socket.New(&nCfg)
 	if err != nil {
-		return nil, &localError{err}
+		return nil, &localError{fmt.Errorf("failed to open the raw socket: %w", err)}
+	}
+	return tc.dialOn(ctx, pc)
+}
+
+// dialOn establishes and authenticates a session over pc, which it owns.
+func (tc *timedConn) dialOn(ctx context.Context, pc net.PacketConn) (tnet.Conn, error) {
+	// DialOn may block in the TLS handshake; closing pc is what ends it early.
+	closed := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() { pc.Close(); close(closed) })
+	conn, err := kcp.DialOn(tc.cfg.Server.Addr, tc.cfg.Transport.KCP, pc)
+	if !stop() {
+		<-closed
+		if err == nil {
+			conn.Close()
+		}
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
 	}
 	return tc.setup(ctx, conn)
 }

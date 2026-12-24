@@ -107,7 +107,7 @@ func within(t *testing.T, d time.Duration, what string, f func()) {
 func TestRefusedAccountIsVisibleAndRecovers(t *testing.T) {
 	for status, reason := range map[byte]string{
 		protocol.AckUnauthorized: "unauthorized", protocol.AckDisabled: "disabled",
-		protocol.AckExpired: "expired", ackQuota: "quota",
+		protocol.AckExpired: "expired", protocol.AckQuota: "quota",
 	} {
 		t.Run(reason, func(t *testing.T) {
 			fastTimers(t)

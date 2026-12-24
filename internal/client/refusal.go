@@ -12,9 +12,6 @@ import (
 	"paqet/internal/protocol"
 )
 
-// ackQuota is PACK status 8, "quota exceeded" (NODE-API.md section 8).
-const ackQuota byte = 8
-
 var (
 	refusedMin = 30 * time.Second
 	refusedMax = 2 * time.Minute
@@ -40,7 +37,7 @@ func (e *RefusedError) Reason() string {
 		return "disabled"
 	case protocol.AckExpired:
 		return "expired"
-	case ackQuota:
+	case protocol.AckQuota:
 		return "quota"
 	}
 	return ""

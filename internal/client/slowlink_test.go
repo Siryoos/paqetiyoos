@@ -2,9 +2,7 @@ package client
 
 import (
 	"context"
-	"fmt"
 	"net"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,8 +11,8 @@ import (
 	"github.com/xtaci/kcp-go/v5"
 	"github.com/xtaci/smux"
 
-	"paqet/internal/conf"
 	"paqet/internal/lab"
+	"paqet/internal/profile"
 	"paqet/internal/protocol"
 	"paqet/internal/tnet"
 	tk "paqet/internal/tnet/kcp"
@@ -178,46 +176,79 @@ func (n *slowNet) download(t *testing.T, conn tnet.Conn, d time.Duration) (r dow
 	return r
 }
 
-// EXPERIMENT: prints its table by failing. Replaced by assertions once read.
-func TestSlowLinkExperiment(t *testing.T) {
-	var mu sync.Mutex
-	var out []string
-	add := func(f string, a ...any) { mu.Lock(); out = append(out, fmt.Sprintf(f, a...)); mu.Unlock() }
+// eachSeed runs f for n seeds at once (t.Parallel is limited to GOMAXPROCS).
+func eachSeed(n int, f func(seed int64)) {
 	var wg sync.WaitGroup
-	run := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() } // t.Parallel is limited to GOMAXPROCS
-	{
-		for _, c := range []linkCfg{{1024, 8 * time.Second}, {1024, 20 * time.Second}, {1024, 30 * time.Second}, {512, 8 * time.Second}, {128, 8 * time.Second}} {
-			for seed := int64(1); seed <= 6; seed++ {
-				run(func() {
-					n := newSlowNet(t, c, seed)
-					r := n.download(t, n.dial(t), 60*time.Second)
-					add("wnd=%d timeout=%v seed=%d died=%v maxgap=%v kib=%d", c.wnd, c.timeout, seed, r.died.Round(time.Millisecond), r.maxGap.Round(time.Millisecond), r.bytes>>10)
-				})
-			}
-		}
-		for seed := int64(1); seed <= 6; seed++ {
-			run(func() {
-				n := newSlowNet(t, linkCfg{1024, 8 * time.Second}, seed)
-				tc := &timedConn{cfg: &conf.Conf{Account: conf.ClientAccount{ID: "a", Token: "t"}}}
-				t0 := time.Now()
-				c1, err := tc.setup(context.Background(), n.dial(t))
-				if err != nil {
-					add("reauth seed=%d first: %v after %v", seed, err, time.Since(t0))
-					return
-				}
-				first := time.Since(t0)
-				n.download(t, c1, 5*time.Second)
-				c1.Close()
-				t0 = time.Now()
-				st, _ := n.dial(t).OpenStrm()
-				(&protocol.Proto{Type: protocol.PAUTH, AccountID: "a", Token: "t"}).Write(st)
-				st.SetDeadline(time.Now().Add(60 * time.Second))
-				var r protocol.Proto
-				err = r.Read(st)
-				add("reauth seed=%d first=%v second=%v err=%v", seed, first.Round(time.Millisecond), time.Since(t0).Round(time.Millisecond), err)
-			})
-		}
+	for seed := int64(1); seed <= int64(n); seed++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); f(seed) }()
 	}
 	wg.Wait()
-	t.Fatalf("results:\n%s", strings.Join(out, "\n"))
+}
+
+func skipSlow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("emulates a slow link in real time")
+	}
+	t.Parallel()
+}
+
+// Characterises the early failure of UPGRADE-REPORT.md section 3.5. One window
+// of 1024 segments queues for about 11 s at 1 Mbit/s. A lost segment is
+// retransmitted behind that queue, KCP delivers nothing in order meanwhile, and
+// an 8 s smux keepalive takes the live session for dead.
+func TestSlowLinkKeepaliveKillsLiveSession(t *testing.T) {
+	skipSlow(t)
+	var died atomic.Int32
+	eachSeed(4, func(seed int64) {
+		n := newSlowNet(t, linkCfg{1024, 8 * time.Second}, seed)
+		if n.download(t, n.dial(t), 50*time.Second).died > 0 {
+			died.Add(1)
+		}
+	})
+	if died.Load() == 0 {
+		t.Fatal("no session died: the emulated link no longer reproduces the defect, so the survival test proves nothing")
+	}
+}
+
+// The same link and window with the keepalive timeout that imported profiles use.
+func TestSlowLinkSessionSurvives(t *testing.T) {
+	skipSlow(t)
+	var stalled atomic.Int32
+	eachSeed(4, func(seed int64) {
+		n := newSlowNet(t, linkCfg{1024, profile.KeepaliveTimeout}, seed)
+		r := n.download(t, n.dial(t), 50*time.Second)
+		if r.died > 0 {
+			t.Errorf("seed %d: live session closed after %v (longest stall %v, %d KiB)", seed, r.died, r.maxGap, r.bytes>>10)
+		}
+		if r.maxGap > 8*time.Second {
+			stalled.Add(1)
+		}
+	})
+	if stalled.Load() == 0 {
+		t.Fatal("no stall above 8 s: the link does not exercise the defect")
+	}
+}
+
+// Reconnecting while the server still drains the previous session's window must
+// authenticate instead of timing out in a loop.
+func TestSlowLinkReauthenticatesBehindBacklog(t *testing.T) {
+	skipSlow(t)
+	tc := &timedConn{cfg: accountCfg(1)}
+	eachSeed(6, func(seed int64) {
+		n := newSlowNet(t, linkCfg{1024, profile.KeepaliveTimeout}, seed)
+		c1, err := tc.setup(context.Background(), n.dial(t))
+		if err != nil {
+			t.Errorf("seed %d: first authentication: %v", seed, err)
+			return
+		}
+		n.download(t, c1, 5*time.Second)
+		c1.Close()
+		start := time.Now()
+		if _, err := tc.setup(context.Background(), n.dial(t)); err != nil {
+			t.Errorf("seed %d: authentication behind the backlog failed after %v: %v", seed, time.Since(start), err)
+			return
+		}
+		t.Logf("seed %d: authenticated behind the backlog in %v", seed, time.Since(start))
+	})
 }
