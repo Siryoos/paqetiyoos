@@ -28,7 +28,9 @@ COPY --from=build /out/paqet /usr/local/bin/paqet
 COPY --from=build /out/labtool /usr/local/bin/labtool
 COPY deploy/docker/entrypoint.sh /usr/local/bin/paqet-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/paqet /usr/local/bin/labtool /usr/local/bin/paqet-entrypoint.sh
-# Runtime needs CAP_NET_RAW for pcap; config is rendered into /run/paqet.
+# pcap needs an effective CAP_NET_RAW, which a non-root user does not get from
+# Kubernetes; the Helm chart runs the transport container as UID 0 with every
+# other capability dropped. Everything else in the image runs as this user.
 USER 65532:65532
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/paqet-entrypoint.sh"]
 CMD ["run", "-c", "/etc/paqet/config.yaml"]
