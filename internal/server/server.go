@@ -135,6 +135,7 @@ func (s *Server) registerServerMetrics() {
 			metrics.Gauge{Name: "paqet_accounts_enabled", Help: "1 when account authentication is enabled", Value: flag(mgr.Enabled)},
 			metrics.Gauge{Name: "paqet_accounts_require_auth", Help: "1 when unauthenticated proxy streams are refused", Value: flag(mgr.Require)},
 			metrics.Gauge{Name: "paqet_accounts_active_sessions", Help: "authenticated transport sessions", Value: func() float64 { return float64(mgr.ActiveSessions()) }},
+			metrics.Gauge{Name: "paqet_account_sessions_replaced_total", Help: "silent sessions replaced by a new one of the same account", Value: count(&mgr.Replaced)},
 			metrics.Gauge{Name: "paqet_account_auth_success_total", Help: "successful account authentications", Value: count(&mgr.AuthOK)},
 			metrics.Gauge{Name: "paqet_account_auth_failures_total", Help: "failed account authentications", Value: count(&mgr.AuthFailures)},
 			metrics.Gauge{Name: "paqet_account_streams_rejected_total", Help: "streams refused by account limits or lifecycle", Value: count(&mgr.Rejected)},

@@ -18,10 +18,11 @@ type Listener struct {
 	PacketConn net.PacketConn
 	cfg        *conf.KCP
 	listener   *kcp.Listener
+	peers      *peerActivity
 	guard      *replayGuard
 
 	ready      chan tnet.Conn
-	handshakes chan struct{} // semaphore, TLS only
+	handshakes chan struct{} // semaphore of connections being set up
 	done       chan struct{} // closed with err set once KCP accepts no more
 	err        error
 
@@ -40,14 +41,15 @@ func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
 
 // ListenOn is Listen over an existing packet conn, which the Listener owns.
 func ListenOn(cfg *conf.KCP, packetConn net.PacketConn) (tnet.Listener, error) {
-	l, err := kcp.ServeConn(cfg.Block, cfg.Dshard, cfg.Pshard, packetConn)
+	peers := &peerActivity{PacketConn: packetConn}
+	l, err := kcp.ServeConn(cfg.Block, cfg.Dshard, cfg.Pshard, peers)
 	if err != nil {
 		packetConn.Close()
 		return nil, fmt.Errorf("kcp: failed to serve connection: %w", err)
 	}
 
 	ln := &Listener{
-		PacketConn: packetConn, cfg: cfg, listener: l,
+		PacketConn: packetConn, cfg: cfg, listener: l, peers: peers,
 		ready:      make(chan tnet.Conn),
 		handshakes: make(chan struct{}, maxHandshakes),
 		done:       make(chan struct{}),
@@ -61,26 +63,25 @@ func ListenOn(cfg *conf.KCP, packetConn net.PacketConn) (tnet.Listener, error) {
 			return float64(ln.guard.Rejected)
 		}})
 	}
-	if cfg.TLS != nil {
-		registerTLSMetrics()
-	}
+	registerSetupMetrics()
 	go ln.acceptLoop()
 	return ln, nil
 }
 
-var tlsMetricsOnce sync.Once
+var setupMetricsOnce sync.Once
 
-func registerTLSMetrics() {
-	tlsMetricsOnce.Do(func() {
+func registerSetupMetrics() {
+	setupMetricsOnce.Do(func() {
 		metrics.Register(
 			metrics.Gauge{Name: "paqet_tls_handshake_failures_total", Help: "server TLS handshakes that failed or timed out", Value: func() float64 { return float64(statHandshakeFailures.Load()) }},
-			metrics.Gauge{Name: "paqet_tls_handshake_rejected_total", Help: "connections closed because too many TLS handshakes were in progress", Value: func() float64 { return float64(statHandshakeRejected.Load()) }},
+			metrics.Gauge{Name: "paqet_tls_handshake_rejected_total", Help: "connections closed because too many were still being set up", Value: func() float64 { return float64(statHandshakeRejected.Load()) }},
+			metrics.Gauge{Name: "paqet_silent_connections_closed_total", Help: "connections closed because no packet arrived from the peer", Value: func() float64 { return float64(statSilentClosed.Load()) }},
 		)
 	})
 }
 
-// acceptLoop turns KCP sessions into transport connections. TLS handshakes run
-// in their own goroutines, so a slow or silent peer never delays the others.
+// acceptLoop turns KCP sessions into transport connections, each in its own
+// goroutine, so a slow or silent peer never delays the others.
 func (l *Listener) acceptLoop() {
 	for {
 		conn, err := l.listener.AcceptKCP()
@@ -91,10 +92,6 @@ func (l *Listener) acceptLoop() {
 		}
 		if l.guard != nil && !l.guard.fresh(conn.GetConv()) {
 			conn.Close()
-			continue
-		}
-		if l.cfg.TLS == nil {
-			l.deliver(conn)
 			continue
 		}
 		select {
@@ -112,11 +109,8 @@ func (l *Listener) acceptLoop() {
 
 // deliver completes the transport stack on conn and hands it to Accept.
 func (l *Listener) deliver(conn *kcp.UDPSession) {
-	c, err := newConn(conn, l.cfg, false)
+	c, err := newConn(conn, l.cfg, l.peers, false)
 	if err != nil {
-		if l.cfg.TLS != nil {
-			statHandshakeFailures.Add(1)
-		}
 		flog.Debugf("connection from %s dropped: %v", conn.RemoteAddr(), err)
 		return
 	}

@@ -6,6 +6,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -119,6 +121,7 @@ type Manager struct {
 	UpBytes         atomic.Int64
 	DownBytes       atomic.Int64
 	FlushFailures   atomic.Int64
+	Replaced        atomic.Int64
 
 	mu       sync.Mutex
 	accounts map[string]*account
@@ -219,10 +222,50 @@ func (m *Manager) Verify(id, token string) error {
 	return err
 }
 
+// silencer is implemented by transport connections that know for how long
+// nothing has arrived from the peer, and whether that is long enough to give
+// the session's place to a new one.
+type silencer interface {
+	Silence() (d time.Duration, replaceable bool)
+}
+
+// takeSilent unregisters and returns the n sessions of a that have been silent
+// longest. It takes none unless n of them are replaceable. The caller holds mu
+// and passes the result to closeSessions after unlocking.
+func (m *Manager) takeSilent(a *account, n int) []*Session {
+	type candidate struct {
+		s *Session
+		d time.Duration
+	}
+	var list []candidate
+	for s := range m.sessions {
+		if c, ok := s.closer.(silencer); ok && s.acct == a {
+			if d, replaceable := c.Silence(); replaceable {
+				list = append(list, candidate{s, d})
+			}
+		}
+	}
+	if len(list) < n {
+		return nil
+	}
+	slices.SortFunc(list, func(x, y candidate) int { return cmp.Compare(y.d, x.d) })
+	out := make([]*Session, n)
+	for i := range out {
+		out[i] = list[i].s
+		m.release(out[i])
+	}
+	return out
+}
+
 // Authenticate verifies credentials and registers a session. closer is the
-// transport connection; it is closed when the account stops being usable.
+// transport connection; it is closed when the account stops being usable. At
+// the session limit, a silent session of the same account is replaced.
 func (m *Manager) Authenticate(id, token string, closer io.Closer) (*Session, error) {
-	s, err := m.authenticate(id, token, closer)
+	s, replaced, err := m.authenticate(id, token, closer)
+	if len(replaced) > 0 {
+		m.Replaced.Add(int64(len(replaced)))
+		closeSessions(replaced)
+	}
 	switch {
 	case err == nil:
 		m.AuthOK.Add(1)
@@ -235,7 +278,7 @@ func (m *Manager) Authenticate(id, token string, closer io.Closer) (*Session, er
 	return s, err
 }
 
-func (m *Manager) authenticate(id, token string, closer io.Closer) (*Session, error) {
+func (m *Manager) authenticate(id, token string, closer io.Closer) (s *Session, replaced []*Session, err error) {
 	sum := sha256.Sum256([]byte(token))
 	// Checking and registering under one lock means a concurrent state change
 	// sees either no session or one it can close.
@@ -243,20 +286,22 @@ func (m *Manager) authenticate(id, token string, closer io.Closer) (*Session, er
 	defer m.mu.Unlock()
 	a, err := m.verify(id, sum)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	now := m.now()
 	if err := a.check(now); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if limit := a.policy.Load().MaxSessions; limit > 0 && a.sessions >= limit {
-		return nil, ErrSessionLimit
+		if replaced = m.takeSilent(a, a.sessions-limit+1); replaced == nil {
+			return nil, nil, ErrSessionLimit
+		}
 	}
 	a.sessions++
 	a.lastSeen = now
-	s := &Session{mgr: m, acct: a, hash: sum, closer: closer}
+	s = &Session{mgr: m, acct: a, hash: sum, closer: closer}
 	m.sessions[s] = struct{}{}
-	return s, nil
+	return s, replaced, nil
 }
 
 // Release ends the session's registration and frees its slot. It does not

@@ -149,13 +149,18 @@ func registerAutoMetrics() {
 	})
 }
 
-func startAuto(s *kcp.UDPSession, mtu, sndFloor, rcvFloor int, a autoCfg) func() {
+func startAuto(s *kcp.UDPSession, mtu, sndFloor, rcvFloor int, a autoCfg, l *sndLimiter) func() {
 	registerAutoMetrics()
 	floor := min(sndFloor, rcvFloor)
 	stop := make(chan struct{})
 	var once sync.Once
 	go runAuto(s, func(w int) {
-		s.SetWindowSize(max(w, sndFloor), max(w, rcvFloor))
+		snd := max(w, sndFloor)
+		if l != nil { // l applies the send window within this limit
+			l.max.Store(int32(snd))
+			snd = 0
+		}
+		s.SetWindowSize(snd, max(w, rcvFloor))
 		flog.Infof("autownd: session window -> %d segments (srtt %dms)", w, s.GetSRTT())
 	}, mtu, floor, a, stop)
 	return func() { once.Do(func() { close(stop) }) }

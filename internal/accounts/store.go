@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"uuid"
 
@@ -69,8 +68,8 @@ func (m *Manager) openStore(dir string) (err error) {
 			lock.Close()
 		}
 	}()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return fmt.Errorf("%s is in use by another process: %w", dir, err)
+	if err := lockExclusive(lock); err != nil {
+		return fmt.Errorf("cannot lock %s: %w", dir, err)
 	}
 
 	s := &store{dir: dir, lock: lock}

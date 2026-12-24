@@ -29,6 +29,10 @@ func (s *Server) handleStrm(ctx context.Context, strm tnet.Strm, cs *connState) 
 	switch p.Type {
 	case protocol.PAUTH:
 		s.handleAuth(strm, &p, cs)
+	case protocol.PCLOSE:
+		if cs.signOff(s.accountsMgr()) {
+			s.ack(strm, protocol.AckOK)
+		}
 	case protocol.PPING:
 		s.handlePing(strm)
 	case protocol.PTCPF:

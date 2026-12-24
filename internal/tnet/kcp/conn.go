@@ -17,6 +17,10 @@ type Conn struct {
 	UDPSession *kcp.UDPSession
 	Session    *smux.Session
 	stopAuto   func()
+
+	heard         *lastHeard // nil = not watched
+	takeoverAfter time.Duration
+	stopWatch     func()
 }
 
 func (c *Conn) OpenStrm() (tnet.Strm, error) {
@@ -66,6 +70,9 @@ func (c *Conn) Closed() bool { return c.Session == nil || c.Session.IsClosed() }
 func (c *Conn) Close() error {
 	if c.stopAuto != nil {
 		c.stopAuto()
+	}
+	if c.stopWatch != nil {
+		c.stopWatch()
 	}
 	var err error
 	if c.Session != nil {
