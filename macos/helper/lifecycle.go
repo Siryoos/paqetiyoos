@@ -313,6 +313,15 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 			// only make it ask more often.
 			s.setIf(ctx, "reconnecting", refusedText(stat.Refused))
 			deadline = time.Now().Add(40 * time.Second)
+			if now, err := detectNet(); err != nil {
+				return err
+			} else if !sameNet(now, ni) {
+				return fmt.Errorf("network changed while connecting")
+			}
+			if !sleepCtx(ctx, refusedPoll) {
+				return ctx.Err()
+			}
+			continue
 		}
 		if up && len(stat.Sessions) > 0 && stat.Sessions[0].State == "healthy" && stat.Sessions[0].RTT > 0 {
 			ok = true
@@ -521,6 +530,9 @@ func groupGID() int {
 	}
 	return 0
 }
+
+// refusedPoll paces the wait for a refused account to be restored.
+var refusedPoll = 3 * time.Second
 
 // refusedText words the engine's refusal reason; explain has a hint for each.
 func refusedText(reason string) string {

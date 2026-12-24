@@ -166,7 +166,7 @@ func (c *Client) Status() Status {
 		BytesSent: snmp.BytesSent, BytesRecv: snmp.BytesReceived,
 		Retrans: snmp.RetransSegs, OutSegs: snmp.OutSegs,
 		Opened: c.ex.opened.Load(), Failed: c.ex.failed.Load(), ExitChanges: c.ex.changes.Load(),
-		AccountRefused: c.account.current(),
+		AccountRefused: c.accountRefused(),
 	}
 	c.ex.mu.Lock()
 	st.StreamsOpen = len(c.ex.open)

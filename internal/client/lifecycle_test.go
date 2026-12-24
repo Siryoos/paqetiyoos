@@ -611,3 +611,33 @@ func TestRestartWithOneSessionSlot(t *testing.T) {
 	srv.held.Store(0) // the server noticed that the old session is dead
 	eventually(t, "recovery", third.Ready)
 }
+
+// The reported refusal must follow the present: consumers such as the macOS
+// helper wait on it and would otherwise never react to a network failure.
+func TestRefusalIsNotReportedDuringNetworkFailure(t *testing.T) {
+	fastTimers(t)
+	refusalTimers(t, 10*time.Millisecond, 20*time.Millisecond)
+	c, _ := New(accountCfg(1))
+	t.Cleanup(func() { c.Close() })
+	var lines atomic.Int32
+	c.account.logf = func(string, ...any) { lines.Add(1) }
+	var offline atomic.Bool
+	c.pool.slots[0].dial = func(context.Context) (tnet.Conn, error) {
+		if offline.Load() {
+			return nil, errors.New("network is down")
+		}
+		return nil, &RefusedError{Status: protocol.AckExpired}
+	}
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	refused := func() bool { return c.Status().AccountRefused == "expired" }
+	eventually(t, "refusal", refused)
+	offline.Store(true)
+	eventually(t, "refusal to clear", func() bool { return c.Status().AccountRefused == "" })
+	offline.Store(false)
+	eventually(t, "refusal again", refused)
+	if lines.Load() != 1 {
+		t.Fatalf("%d log lines for one unresolved refusal", lines.Load())
+	}
+}

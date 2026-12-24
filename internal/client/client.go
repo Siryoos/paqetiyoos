@@ -158,7 +158,7 @@ func (c *Client) Start(ctx context.Context) error {
 			metrics.Gauge{Name: "paqet_session_last_recovery_seconds", Help: "duration of last recovery", Labels: lb, Value: func() float64 { return float64(sl.LastRecovery.Load()) / 1e9 }},
 		)
 	}
-	c.account.register()
+	c.registerRefusalMetrics()
 	c.background(func() { c.udpPool.ticker(c.root) })
 	metrics.Register(metrics.Gauge{Name: "paqet_client_ready", Help: "1 when at least one transport session is usable", Value: func() float64 {
 		if c.Ready() {

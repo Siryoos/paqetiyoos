@@ -48,6 +48,10 @@ func fakeEngine() {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/status", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := os.Stat(sock + ".refused"); err == nil {
+			w.Write([]byte(`{"sessions":[{"state":"refused"}],"account_refused":"quota"}`))
+			return
+		}
 		w.Write([]byte(`{"sessions":[{"state":"healthy","rtt_ms":5}]}`))
 	})
 	mux.HandleFunc("/v1/exits", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"exits":[]}`)) })
@@ -302,4 +306,39 @@ func execSleep(t *testing.T) *exec.Cmd {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// A refused account is shown with its reason, the engine is left alone to retry
+// at its own pace, and the connection comes up once the account is restored.
+func TestRefusedAccountWaitsWithoutRestartingEngine(t *testing.T) {
+	setupFake(t)
+	old := refusedPoll
+	refusedPoll = 50 * time.Millisecond
+	t.Cleanup(func() { refusedPoll = old })
+	os.MkdirAll(runDir, 0o755)
+	marker := engineSock + ".refused"
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newSupervisor()
+	defer stopAndDrain(t, s)
+	s.Connect()
+	if !waitState(s, "reconnecting", 10*time.Second) {
+		t.Fatal("refusal not shown")
+	}
+	s.mu.Lock()
+	detail := s.detail
+	s.mu.Unlock()
+	if detail != "account refused: quota" {
+		t.Fatalf("detail %q", detail)
+	}
+	before := pidsOf(s)
+	time.Sleep(500 * time.Millisecond)
+	if after := pidsOf(s); len(before) != 1 || len(after) != 1 || before[0] != after[0] {
+		t.Fatalf("engine restarted while refused: %v -> %v", before, after)
+	}
+	os.Remove(marker)
+	if !waitState(s, "connected", 10*time.Second) {
+		t.Fatal("no recovery after the account was restored")
+	}
 }

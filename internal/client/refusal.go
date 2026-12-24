@@ -69,8 +69,10 @@ func refusedBackoff(attempt int) time.Duration {
 	return d/2 + time.Duration(rand.Int63n(int64(d/2)+1))
 }
 
-// refusalState is the client-wide view of the account. All sessions share one
-// account, so a transition is logged once and not once per session or retry.
+// refusalState deduplicates log lines and counts refusals. All sessions share
+// one account, so a transition is logged once and not per session or retry.
+// reason is the last one logged; network failures in between do not clear it.
+// The current state is Client.accountRefused.
 type refusalState struct {
 	mu     sync.Mutex
 	reason string
@@ -78,10 +80,12 @@ type refusalState struct {
 	logf   func(format string, args ...any) // nil = flog.Warnf
 }
 
-func (r *refusalState) current() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.reason
+// accountRefused is the reason while every session is refused, else "".
+func (c *Client) accountRefused() string {
+	if re, ok := c.pool.refused().(*RefusedError); ok {
+		return re.Reason()
+	}
+	return ""
 }
 
 func (r *refusalState) refused(e *RefusedError) {
@@ -118,17 +122,17 @@ func (r *refusalState) log(format string, args ...any) {
 	flog.Warnf(format, args...)
 }
 
-func (r *refusalState) register() {
+func (c *Client) registerRefusalMetrics() {
 	for i, reason := range refusalReasons {
 		lb := fmt.Sprintf(`reason=%q`, reason)
 		metrics.Register(
 			metrics.Gauge{Name: "paqet_client_account_refused", Help: "1 while connecting is refused for this reason (server_key: refused by this client)", Labels: lb, Value: func() float64 {
-				if r.current() == reason {
+				if c.accountRefused() == reason {
 					return 1
 				}
 				return 0
 			}},
-			metrics.Gauge{Name: "paqet_client_account_refusals_total", Help: "connection attempts refused", Labels: lb, Value: func() float64 { return float64(r.counts[i].Load()) }},
+			metrics.Gauge{Name: "paqet_client_account_refusals_total", Help: "connection attempts refused", Labels: lb, Value: func() float64 { return float64(c.account.counts[i].Load()) }},
 		)
 	}
 }

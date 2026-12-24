@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -16,6 +17,11 @@ type fakeStrm struct{ net.Conn }
 
 func (fakeStrm) SID() int     { return 1 }
 func (fakeStrm) Close() error { return nil }
+
+func (fakeStrm) Read([]byte) (int, error)         { return 0, io.EOF }
+func (fakeStrm) Write(b []byte) (int, error)      { return len(b), nil }
+func (fakeStrm) SetDeadline(time.Time) error      { return nil }
+func (fakeStrm) SetWriteDeadline(time.Time) error { return nil }
 
 type fakeConn struct {
 	pingErr atomic.Value // error
