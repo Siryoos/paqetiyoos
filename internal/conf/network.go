@@ -14,14 +14,17 @@ type Addr struct {
 }
 
 type Network struct {
-	Interface_ string         `yaml:"interface"`
-	GUID       string         `yaml:"guid"`
-	IPv4       Addr           `yaml:"ipv4"`
-	IPv6       Addr           `yaml:"ipv6"`
-	PCAP       PCAP           `yaml:"pcap"`
-	TCP        TCP            `yaml:"tcp"`
-	Interface  *net.Interface `yaml:"-"`
-	Port       int            `yaml:"-"`
+	Interface_ string `yaml:"interface"`
+	GUID       string `yaml:"guid"`
+	IPv4       Addr   `yaml:"ipv4"`
+	IPv6       Addr   `yaml:"ipv6"`
+	PCAP       PCAP   `yaml:"pcap"`
+	TCP        TCP    `yaml:"tcp"`
+	// PaceMbps > 0 caps and spreads this host's outgoing frames (all peers combined). Opt-in; set it at or
+	// just under the real bottleneck rate to avoid queue build-up and spurious retransmits (see docs).
+	PaceMbps  int            `yaml:"pace_mbps"`
+	Interface *net.Interface `yaml:"-"`
+	Port      int            `yaml:"-"`
 }
 
 func (n *Network) setDefaults(role string) {
@@ -32,6 +35,9 @@ func (n *Network) setDefaults(role string) {
 func (n *Network) validate() []error {
 	var errors []error
 
+	if n.PaceMbps < 0 || n.PaceMbps > 100000 {
+		errors = append(errors, fmt.Errorf("network pace_mbps must be 0-100000"))
+	}
 	if n.Interface_ == "" {
 		errors = append(errors, fmt.Errorf("network interface is required"))
 	}

@@ -1,0 +1,10 @@
+status=EARLY_TERMINATED_BY_OWNER
+completed_seconds=32554
+completed_hours=9.04
+planned_hours=72
+passed=false
+stop_requested_utc=2026-12-09T17:24:04Z
+cycles_completed=80
+binary_sha256=318704b781f858d7855ca8fc487a252b9f3a04933c38c13510a2070e680854de
+rc=v1.1.0-rc.1 (b5a5aeb577ca)
+note=Owner concluded the test phase on available evidence. This is NOT a 72h pass.

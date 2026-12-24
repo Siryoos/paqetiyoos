@@ -1,0 +1,81 @@
+#!/bin/sh
+# Paqetiyoos container entrypoint.
+#
+# When /etc/paqet/config.yaml.tmpl exists (Helm chart mode), it renders the
+# template to $PAQET_CONFIG (default /run/paqet/config.yaml), discovering the
+# pod's interface address and default-gateway MAC inside the pod network
+# namespace. No cluster or host state is modified.
+set -eu
+
+TEMPLATE="${PAQET_CONFIG_TEMPLATE:-/etc/paqet/config.yaml.tmpl}"
+OUT="${PAQET_CONFIG:-/run/paqet/config.yaml}"
+
+
+# Optional pod-local kernel interference suppression. Runs strictly inside the
+# container network namespace (never host): both sides use forged TCP frames
+# on the raw port, so the pod kernel must not emit RSTs or track the flows.
+if [ "${PAQET_POD_LOCAL_IPTABLES:-0}" = "1" ]; then
+    PORT="${PAQET_RAW_PORT:-9999}"
+    for spec in \
+        "raw PREROUTING -p tcp --dport $PORT -j NOTRACK" \
+        "raw PREROUTING -p tcp --sport $PORT -j NOTRACK" \
+        "raw OUTPUT -p tcp --sport $PORT -j NOTRACK" \
+        "raw OUTPUT -p tcp --dport $PORT -j NOTRACK" \
+        "mangle OUTPUT -p tcp --sport $PORT --tcp-flags RST RST -j DROP" \
+        "mangle OUTPUT -p tcp --dport $PORT --tcp-flags RST RST -j DROP"; do
+        table=${spec%% *}; rest=${spec#* }
+        if ! iptables -w -t "$table" -C $rest 2>/dev/null; then
+            iptables -w -t "$table" -A $rest || {
+                echo "paqet-entrypoint: failed to install pod-local iptables rule: $spec" >&2
+                exit 1
+            }
+        fi
+    done
+fi
+
+if [ -f "$TEMPLATE" ]; then
+    IFACE="${PAQET_INTERFACE:-eth0}"
+    if ! [ -d "/sys/class/net/$IFACE" ]; then
+        echo "paqet-entrypoint: interface $IFACE not found" >&2
+        exit 1
+    fi
+    POD_IP="${PAQET_POD_IP:-}"
+    if [ -z "$POD_IP" ]; then
+        POD_IP="$(ip -4 -o addr show dev "$IFACE" | awk '{print $4}' | cut -d/ -f1 | head -n1)"
+    fi
+    if [ -z "$POD_IP" ]; then
+        echo "paqet-entrypoint: no IPv4 address on $IFACE" >&2
+        exit 1
+    fi
+    ROUTER_MAC="${PAQET_ROUTER_MAC:-}"
+    if [ -z "$ROUTER_MAC" ]; then
+        GW="$(ip -4 route show default dev "$IFACE" 2>/dev/null | awk '{print $3; exit}')"
+        if [ -n "$GW" ]; then
+            # Resolve the gateway MAC inside the pod netns. ARP may need a probe.
+            ROUTER_MAC="$(ip neigh show "$GW" dev "$IFACE" 2>/dev/null | awk '{print $5; exit}')"
+            if [ -z "$ROUTER_MAC" ] || [ "$ROUTER_MAC" = "(incomplete)" ]; then
+                ping -c 1 -W 1 "$GW" >/dev/null 2>&1 || true
+                ROUTER_MAC="$(ip neigh show "$GW" dev "$IFACE" 2>/dev/null | awk '{print $5; exit}')"
+            fi
+        fi
+    fi
+    if ! printf '%s' "$ROUTER_MAC" | grep -Eq '^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$'; then
+        echo "paqet-entrypoint: could not determine gateway MAC on $IFACE (set PAQET_ROUTER_MAC)" >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "$OUT")"
+    # Values are validated IPv4/MAC/interface strings; use awk for literal replacement.
+    awk -v ip="$POD_IP" -v mac="$ROUTER_MAC" -v iface="$IFACE" '
+        {
+            gsub(/__POD_IP__/, ip)
+            gsub(/__ROUTER_MAC__/, mac)
+            gsub(/__INTERFACE__/, iface)
+            print
+        }' "$TEMPLATE" > "$OUT"
+    chmod 0600 "$OUT"
+    # Redirect the config argument to the rendered file.
+    set -- run -c "$OUT"
+    exec /usr/local/bin/paqet "$@"
+fi
+
+exec /usr/local/bin/paqet "$@"

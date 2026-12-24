@@ -52,3 +52,12 @@ func CopyU(dst io.Writer, src io.Reader) error {
 		}
 	}
 }
+
+// CloseWrite half-closes dst when it supports it (TCP conn, not smux stream),
+// so an EOF on one direction is propagated instead of being turned into a full
+// teardown that truncates the other direction.
+func CloseWrite(dst io.Writer) {
+	if cw, ok := dst.(interface{ CloseWrite() error }); ok {
+		cw.CloseWrite()
+	}
+}

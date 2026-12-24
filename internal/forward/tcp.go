@@ -3,6 +3,8 @@ package forward
 import (
 	"context"
 	"net"
+	"sync"
+	"time"
 
 	"paqet/internal/flog"
 	"paqet/internal/pkg/buffer"
@@ -38,15 +40,35 @@ func (f *Forward) handleTCPConn(ctx context.Context, conn net.Conn) {
 	defer strm.Close()
 	flog.Infof("accepted TCP connection %s -> %s", conn.RemoteAddr(), f.targetAddr)
 
+	// Both directions are drained before teardown. The smux stream has no
+	// half-close, so when one direction ends (often the client's write side) the
+	// other gets a bounded grace period instead of being truncated at once.
 	errCh := make(chan error, 2)
-	go func() { errCh <- buffer.CopyT(conn, strm) }()
-	go func() { errCh <- buffer.CopyT(strm, conn) }()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); err := buffer.CopyT(strm, conn); buffer.CloseWrite(strm); errCh <- err }() // client -> target
+	go func() { defer wg.Done(); err := buffer.CopyT(conn, strm); buffer.CloseWrite(conn); errCh <- err }() // target -> client
 
-	select {
-	case err := <-errCh:
+	logErr := func(err error) {
 		if err != nil {
 			flog.Errorf("TCP stream %d failed for %s -> %s: %v", strm.SID(), conn.RemoteAddr(), f.targetAddr, err)
 		}
+	}
+	select {
+	case err := <-errCh:
+		logErr(err)
 	case <-ctx.Done():
 	}
+	grace := time.NewTimer(30 * time.Second)
+	select {
+	case err := <-errCh:
+		logErr(err)
+	case <-ctx.Done():
+	case <-grace.C:
+		flog.Debugf("TCP stream %d half-close grace elapsed; tearing down", strm.SID())
+	}
+	grace.Stop()
+	conn.Close()
+	strm.Close()
+	wg.Wait()
 }

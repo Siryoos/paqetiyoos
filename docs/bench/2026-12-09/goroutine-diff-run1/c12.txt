@@ -1,0 +1,99 @@
+goroutine profile: total 20
+2 @ 0x48e78a 0x48ff53 0x48ff33 0x4a09b3 0x754fe5 0x4958e1
+#	0x48ff32	sync.runtime_notifyListWait+0x192		runtime/sema.go:617
+#	0x4a09b2	sync.(*Cond).Wait+0x72				sync/cond.go:71
+#	0x754fe4	github.com/xtaci/kcp-go/v5.sendWorker+0x84	github.com/xtaci/kcp-go/v5@v5.7.8/sender.go:202
+
+1 @ 0x420ac9 0x4908f8 0x589653 0x4958e1
+#	0x4908f7	os/signal.signal_recv+0x97	runtime/sigqueue.go:152
+#	0x589652	os/signal.loop+0x12		os/signal/signal_unix.go:23
+
+1 @ 0x44a0d1 0x48d55d 0x87ef71 0x87ec45 0x87bba9 0x895af4 0x89653c 0x85c029 0x85dbaf 0x863f0e 0x85a69c 0x4958e1
+#	0x87ef70	runtime/pprof.writeRuntimeProfile+0xb0	runtime/pprof/pprof.go:848
+#	0x87ec44	runtime/pprof.writeGoroutine+0x44	runtime/pprof/pprof.go:781
+#	0x87bba8	runtime/pprof.(*Profile).WriteTo+0x148	runtime/pprof/pprof.go:405
+#	0x895af3	net/http/pprof.handler.ServeHTTP+0x553	net/http/pprof/pprof.go:272
+#	0x89653b	net/http/pprof.Index+0xdb		net/http/pprof/pprof.go:391
+#	0x85c028	net/http.HandlerFunc.ServeHTTP+0x28	net/http/server.go:2362
+#	0x85dbae	net/http.(*ServeMux).ServeHTTP+0x1ce	net/http/server.go:2927
+#	0x863f0d	net/http.serverHandler.ServeHTTP+0x8d	net/http/server.go:3440
+#	0x85a69b	net/http.(*conn).serve+0x6db		net/http/server.go:2161
+
+1 @ 0x48b48b 0xa802c6 0xa7e558 0xa7e5c4 0xa7e5c3 0xa7e805 0xa8303f 0xa854dc 0x753595 0x753ea7 0x4958e1
+#	0xa802c5	github.com/gopacket/gopacket/pcap._Cfunc_pcap_wait+0x45			_cgo_gotypes.go:943
+#	0xa7e557	github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket.func1+0x97	github.com/gopacket/gopacket@v1.8.0/pcap/pcap_unix.go:719
+#	0xa7e5c3	github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket+0x103		github.com/gopacket/gopacket@v1.8.0/pcap/pcap_unix.go:719
+#	0xa7e5c2	github.com/gopacket/gopacket/pcap.(*Handle).getNextBufPtrLocked+0x102	github.com/gopacket/gopacket@v1.8.0/pcap/pcap.go:340
+#	0xa7e804	github.com/gopacket/gopacket/pcap.(*Handle).ZeroCopyReadPacketData+0x84	github.com/gopacket/gopacket@v1.8.0/pcap/pcap.go:373
+#	0xa8303e	paqet/internal/socket.(*RecvHandle).Read+0xbe				paqet/internal/socket/recv_handle.go:66
+#	0xa854db	paqet/internal/socket.(*PacketConn).ReadFrom+0x11b			paqet/internal/socket/socket.go:56
+#	0x753594	github.com/xtaci/kcp-go/v5.(*UDPSession).readLoopGeneric+0x54		github.com/xtaci/kcp-go/v5@v5.7.8/readloop.go:77
+#	0x753ea6	github.com/xtaci/kcp-go/v5.(*UDPSession).readLoop+0x46			github.com/xtaci/kcp-go/v5@v5.7.8/readloop_linux.go:44
+
+1 @ 0x48e78a 0x41adb9 0x41abb2 0x89c08c 0x4958e1
+#	0x89c08b	paqet/internal/metrics.Serve.func2+0x2b	paqet/internal/metrics/metrics.go:135
+
+1 @ 0x48e78a 0x41b08e 0x41abb2 0xaa40df 0xaa44e5 0x57c623 0x57cdb0 0xaa49df 0xaa49d4 0x454567 0x4958e1
+#	0xaa40de	paqet/cmd/run.startClient+0x4be				paqet/cmd/run/client.go:47
+#	0xaa44e4	paqet/cmd/run.init.func1+0x104				paqet/cmd/run/run.go:38
+#	0x57c622	github.com/spf13/cobra.(*Command).execute+0xb22		github.com/spf13/cobra@v1.10.2/command.go:1019
+#	0x57cdaf	github.com/spf13/cobra.(*Command).ExecuteC+0x44f	github.com/spf13/cobra@v1.10.2/command.go:1148
+#	0xaa49de	github.com/spf13/cobra.(*Command).Execute+0xfe		github.com/spf13/cobra@v1.10.2/command.go:1071
+#	0xaa49d3	main.main+0xf3						paqet/cmd/main.go:28
+#	0x454566	runtime.main+0x426					runtime/proc.go:302
+
+1 @ 0x48e78a 0x41b08e 0x41abd2 0x58a785 0x4958e1
+#	0x58a784	paqet/internal/flog.init.0.func1+0x84	paqet/internal/flog/flog.go:32
+
+1 @ 0x48e78a 0x41b08e 0x41abd2 0x73fb74 0x4958e1
+#	0x73fb73	github.com/xtaci/kcp-go/v5/internal/cmsg.cacheCleanup+0x93	github.com/xtaci/kcp-go/v5@v5.7.8/internal/cmsg/cache.go:29
+
+1 @ 0x48e78a 0x44d557 0x48d985 0x4dc787 0x4dfd1d 0x4dfd0b 0x52e169 0x53f43b 0x53e8b0 0x85ed79 0x4958e1
+#	0x48d984	internal/poll.runtime_pollWait+0x84		runtime/netpoll.go:351
+#	0x4dc786	internal/poll.(*pollDesc).wait+0x26		internal/poll/fd_poll_runtime.go:84
+#	0x4dfd1c	internal/poll.(*pollDesc).waitRead+0x27c	internal/poll/fd_poll_runtime.go:89
+#	0x4dfd0a	internal/poll.(*FD).Accept+0x26a		internal/poll/fd_unix.go:618
+#	0x52e168	net.(*netFD).accept+0x28			net/fd_unix.go:149
+#	0x53f43a	net.(*TCPListener).accept+0x1a			net/tcpsock_posix.go:159
+#	0x53e8af	net.(*TCPListener).Accept+0x2f			net/tcpsock.go:387
+#	0x85ed78	net/http.(*Server).Serve+0x378			net/http/server.go:3578
+
+1 @ 0x48e78a 0x44d557 0x48d985 0x4dc787 0x4dfd1d 0x4dfd0b 0x52e169 0x53f43b 0x53e8b0 0xa9f522 0x4958e1
+#	0x48d984	internal/poll.runtime_pollWait+0x84		runtime/netpoll.go:351
+#	0x4dc786	internal/poll.(*pollDesc).wait+0x26		internal/poll/fd_poll_runtime.go:84
+#	0x4dfd1c	internal/poll.(*pollDesc).waitRead+0x27c	internal/poll/fd_poll_runtime.go:89
+#	0x4dfd0a	internal/poll.(*FD).Accept+0x26a		internal/poll/fd_unix.go:618
+#	0x52e168	net.(*netFD).accept+0x28			net/fd_unix.go:149
+#	0x53f43a	net.(*TCPListener).accept+0x1a			net/tcpsock_posix.go:159
+#	0x53e8af	net.(*TCPListener).Accept+0x2f			net/tcpsock.go:387
+#	0xa9f521	paqet/internal/socks.(*Server).serveTCP+0x41	paqet/internal/socks/socks.go:41
+
+1 @ 0x48e78a 0x466b77 0x58999c 0x4958e1
+#	0x58999b	os/signal.NotifyContext.func1+0x7b	os/signal/signal.go:304
+
+1 @ 0x48e78a 0x466b77 0x756a31 0x4bdd63 0xa8b0e7 0xa8b0af 0x4958e1
+#	0x756a30	github.com/xtaci/kcp-go/v5.(*UDPSession).Read+0xd0	github.com/xtaci/kcp-go/v5@v5.7.8/sess.go:408
+#	0x4bdd62	io.ReadAtLeast+0x82					io/io.go:335
+#	0xa8b0e6	io.ReadFull+0x146					io/io.go:354
+#	0xa8b0ae	github.com/xtaci/smux.(*Session).recvLoop+0x10e		github.com/xtaci/smux@v1.5.53/session.go:406
+
+1 @ 0x48e78a 0x466b77 0x75e345 0x4958e1
+#	0x75e344	github.com/xtaci/kcp-go/v5.(*TimedSched).run+0x504	github.com/xtaci/kcp-go/v5@v5.7.8/timedsched.go:179
+
+1 @ 0x48e78a 0x466b77 0xa8bbd2 0x4958e1
+#	0xa8bbd1	github.com/xtaci/smux.(*Session).keepalive+0x111	github.com/xtaci/smux@v1.5.53/session.go:511
+
+1 @ 0x48e78a 0x466b77 0xa8bdb3 0x4958e1
+#	0xa8bdb2	github.com/xtaci/smux.(*Session).shaperLoop+0xb2	github.com/xtaci/smux@v1.5.53/session.go:537
+
+1 @ 0x48e78a 0x466b77 0xa8c009 0x4958e1
+#	0xa8c008	github.com/xtaci/smux.(*Session).sendLoop+0x148	github.com/xtaci/smux@v1.5.53/session.go:594
+
+1 @ 0x48e78a 0x466b77 0xa96a35 0x4958e1
+#	0xa96a34	paqet/internal/client.(*slot).health+0xf4	paqet/internal/client/pool.go:173
+
+1 @ 0x48e78a 0x466b77 0xa98b65 0x4958e1
+#	0xa98b64	paqet/internal/client.(*udpPool).ticker+0x104	paqet/internal/client/udp_pool.go:58
+
+1 @ 0x4958e1
+

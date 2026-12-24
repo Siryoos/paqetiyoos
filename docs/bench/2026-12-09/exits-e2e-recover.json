@@ -1,0 +1,12 @@
+[
+ {
+  "test": "after server restart: session recovers",
+  "ok": true,
+  "detail": "2s"
+ },
+ {
+  "test": "after server restart: exit selection retained",
+  "ok": true,
+  "detail": ""
+ }
+]

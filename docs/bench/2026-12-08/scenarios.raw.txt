@@ -1,0 +1,50 @@
+== concurrent
+  after: paqet_goroutines 20 paqet_process_resident_memory_bytes 43339776 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0 
+  after: paqet_goroutines 20 paqet_process_resident_memory_bytes 44716032 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0 
+  after: paqet_goroutines 20 paqet_process_resident_memory_bytes 51240960 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0 
+== burst
+== idle
+  state: paqet_goroutines 20 paqet_process_resident_memory_bytes 28344320 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0  | paqet_goroutines 21 paqet_process_resident_memory_bytes 23269376 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+== slow
+== interrupt
+  state: paqet_goroutines 21 paqet_process_resident_memory_bytes 37281792 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+  state: paqet_goroutines 21 paqet_process_resident_memory_bytes 37515264 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+  state: paqet_goroutines 21 paqet_process_resident_memory_bytes 37593088 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+== route
+== flap
+  state: paqet_goroutines 21 paqet_process_resident_memory_bytes 38080512 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 1 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+== srvrestart
+  state: paqet_goroutines 21 paqet_process_resident_memory_bytes 38182912 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 1 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+== integrity
+== leak
+  start: paqet_goroutines 20 paqet_process_resident_memory_bytes 27328512 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0  | paqet_goroutines 21 paqet_process_resident_memory_bytes 22020096 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+  after round 1 (idle 20s): paqet_goroutines 20 paqet_process_resident_memory_bytes 45293568 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0  | paqet_goroutines 21 paqet_process_resident_memory_bytes 39342080 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+  after round 2 (idle 20s): paqet_goroutines 20 paqet_process_resident_memory_bytes 46202880 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0  | paqet_goroutines 21 paqet_process_resident_memory_bytes 39436288 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+  after round 3 (idle 20s): paqet_goroutines 20 paqet_process_resident_memory_bytes 46231552 paqet_process_open_fds 11 paqet_tx_queue_full_dropped_total 0  | paqet_goroutines 21 paqet_process_resident_memory_bytes 39518208 paqet_process_open_fds 12 paqet_session_recoveries_total{session="1"} 0 paqet_session_state{session="1"} 0 paqet_session_streams_killed_total{session="1"} 0 paqet_tx_queue_full_dropped_total 0 
+{"scenario": "concurrent", "params": "conns=8 rtt=50 loss=0.2 size=2MiB dur=40s", "dir": "down", "conns": 8, "ok": 165, "fail": 0, "bytes": 346030080, "seconds": 41.748507576, "goodput_mbps": 66.30753530436094, "setup_p50_ms": 0.61, "setup_p99_ms": 3.96}
+{"scenario": "concurrent", "params": "conns=32 rtt=50 loss=0.2 size=2MiB dur=40s", "dir": "down", "conns": 32, "ok": 168, "fail": 0, "bytes": 352321536, "seconds": 42.461578582, "goodput_mbps": 66.37935710649317, "setup_p50_ms": 1.016, "setup_p99_ms": 6.138}
+{"scenario": "concurrent", "params": "conns=128 rtt=50 loss=0.2 size=2MiB dur=40s", "dir": "down", "conns": 128, "ok": 256, "fail": 0, "bytes": 536870912, "seconds": 64.428284362, "goodput_mbps": 66.6627605954565, "setup_p50_ms": 4.098, "setup_p99_ms": 9.296}
+{"scenario": "burst", "params": "round=1 conns=128 size=1MiB after_idle=8s", "dir": "down", "conns": 128, "ok": 128, "fail": 0, "bytes": 134217728, "seconds": 16.369322672, "goodput_mbps": 65.59476195289702, "setup_p50_ms": 10.411, "setup_p99_ms": 13.143}
+{"scenario": "burst", "params": "round=2 conns=128 size=1MiB after_idle=8s", "dir": "down", "conns": 128, "ok": 128, "fail": 0, "bytes": 134217728, "seconds": 16.05324076, "goodput_mbps": 66.88629667072905, "setup_p50_ms": 9.616, "setup_p99_ms": 15.742}
+{"scenario": "burst", "params": "round=3 conns=128 size=1MiB after_idle=8s", "dir": "down", "conns": 128, "ok": 128, "fail": 0, "bytes": 134217728, "seconds": 16.002765818, "goodput_mbps": 67.0972653234886, "setup_p50_ms": 7.404, "setup_p99_ms": 9.431}
+{"scenario": "burst", "params": "round=4 conns=128 size=1MiB after_idle=8s", "dir": "down", "conns": 128, "ok": 128, "fail": 0, "bytes": 134217728, "seconds": 16.083266502, "goodput_mbps": 66.7614270935868, "setup_p50_ms": 6.331, "setup_p99_ms": 9.109}
+{"scenario": "burst", "params": "round=5 conns=128 size=1MiB after_idle=8s", "dir": "down", "conns": 128, "ok": 128, "fail": 0, "bytes": 134217728, "seconds": 16.261953633, "goodput_mbps": 66.02784931209501, "setup_p50_ms": 7.061, "setup_p99_ms": 11.818}
+{"scenario": "idle", "params": "idle_minutes=1 probe", "max_ms": 101.431, "p50_ms": 81.658, "p95_ms": 100.702, "p99_ms": 100.702, "rr_fail": 0, "rr_ok": 6}
+{"scenario": "idle", "params": "idle_minutes=2 probe", "max_ms": 101.623, "p50_ms": 77.24, "p95_ms": 97.882, "p99_ms": 97.882, "rr_fail": 0, "rr_ok": 6}
+{"scenario": "idle", "params": "idle_minutes=3 probe", "max_ms": 81.347, "p50_ms": 71.163, "p95_ms": 72.703, "p99_ms": 72.703, "rr_fail": 0, "rr_ok": 6}
+{"scenario": "idle", "params": "idle_minutes=4 probe", "max_ms": 74.823, "p50_ms": 73.41, "p95_ms": 74.656, "p99_ms": 74.656, "rr_fail": 0, "rr_ok": 6}
+{"scenario": "idle", "params": "idle_minutes=5 probe", "max_ms": 97.702, "p50_ms": 74.065, "p95_ms": 77.888, "p99_ms": 77.888, "rr_fail": 0, "rr_ok": 6}
+{"scenario": "slow", "params": "rtt=300 loss=2 rate=2Mbit down", "dir": "down", "conns": 2, "ok": 4, "fail": 0, "bytes": 8388608, "seconds": 52.749520046, "goodput_mbps": 1.2722175280737718, "setup_p50_ms": 0.477, "setup_p99_ms": 0.695}
+{"scenario": "slow", "params": "rtt=300 loss=2 rate=2Mbit up", "dir": "up", "conns": 2, "ok": 4, "fail": 0, "bytes": 4194304, "seconds": 23.474842724, "goodput_mbps": 1.4293783517320404, "setup_p50_ms": 0.497, "setup_p99_ms": 0.738}
+{"scenario": "slow", "params": "rtt=150 loss=1 rate=5Mbit down", "dir": "down", "conns": 2, "ok": 4, "fail": 0, "bytes": 8388608, "seconds": 19.972243401, "goodput_mbps": 3.360106456375346, "setup_p50_ms": 0.479, "setup_p99_ms": 0.773}
+{"scenario": "slow", "params": "rtt=150 loss=1 rate=5Mbit up", "dir": "up", "conns": 2, "ok": 4, "fail": 0, "bytes": 4194304, "seconds": 8.985826642, "goodput_mbps": 3.73415082850204, "setup_p50_ms": 0.734, "setup_p99_ms": 0.8}
+{"scenario": "slow", "params": "rtt=400 loss=5 rate=1Mbit down", "dir": "down", "conns": 2, "ok": 1, "fail": 3, "bytes": 3507712, "seconds": 63.253342691, "goodput_mbps": 0.44363973200728185, "setup_p50_ms": 0.642, "setup_p99_ms": 0.849}
+{"scenario": "slow", "params": "rtt=400 loss=5 rate=1Mbit up", "dir": "up", "conns": 2, "ok": 4, "fail": 0, "bytes": 4194304, "seconds": 53.497907941, "goodput_mbps": 0.627210171227731, "setup_p50_ms": 0.458, "setup_p99_ms": 0.634}
+{"scenario": "outage-5s", "outage_s": 5.0, "first_success_after_outage_s": null, "probe_fail_during": 11, "probe_total": 159, "fetch_ok": 587, "fetch_fail": 0, "mbps": 65.28580765899572, "post": null}
+{"scenario": "outage-20s", "outage_s": 20.0, "first_success_after_outage_s": null, "probe_fail_during": 47, "probe_total": 159, "fetch_ok": 571, "fetch_fail": 0, "mbps": 63.85067100954805, "post": null}
+{"scenario": "outage-60s", "outage_s": 60.0, "first_success_after_outage_s": null, "probe_fail_during": 112, "probe_total": 158, "fetch_ok": 591, "fetch_fail": 0, "mbps": 65.8799464420563, "post": null}
+{"scenario": "route-change", "params": "rtt 50->250ms(+2% loss)@15s ->20ms@40s", "dir": "down", "conns": 4, "ok": 197, "fail": 0, "bytes": 413138944, "seconds": 60.493215581, "goodput_mbps": 54.636069851080705, "setup_p50_ms": 0.455, "setup_p99_ms": 2.736}
+{"scenario": "link-flap", "params": "client iface down 4s @15s", "dir": "down", "conns": 4, "ok": 348, "fail": 3, "bytes": 365428736, "seconds": 50.326042447, "goodput_mbps": 58.0898029301382, "setup_p50_ms": 0.497, "setup_p99_ms": 3.924}
+{"scenario": "server-restart", "killed_at_s": 20, "first_success_after_restart_s": null, "fetch_ok": 377, "fetch_fail": 4}
+{"scenario": "integrity-down", "params": "4x64MiB x2 rtt=80 loss=1 jitter=8", "dir": "down", "conns": 4, "ok": 8, "fail": 0, "bytes": 536870912, "seconds": 91.946136755, "goodput_mbps": 46.71177547616149, "setup_p50_ms": 0.54, "setup_p99_ms": 0.866}
+{"scenario": "integrity-up", "params": "4x64MiB x2 rtt=80 loss=1 jitter=8", "dir": "up", "conns": 4, "ok": 8, "fail": 0, "bytes": 536870912, "seconds": 156.430767809, "goodput_mbps": 27.456026433649555, "setup_p50_ms": 0.838, "setup_p99_ms": 32.454}

@@ -5,8 +5,10 @@ import (
 	"log"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"paqet/internal/conf"
+	"paqet/internal/metrics"
 	"paqet/internal/server"
 )
 
@@ -14,14 +16,25 @@ func startServer(cfg *conf.Conf) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	server, err := server.New(cfg)
+	srv, err := server.New(cfg)
 	if err != nil {
 		log.Fatalf("failed to initialize server: %v", err)
 	}
-	if err := server.Start(ctx); err != nil {
+	if cfg.Health.Listen != "" {
+		if err := metrics.ServeHealth(context.Background(), cfg.Health.Listen, srv.Ready); err != nil {
+			log.Fatalf("failed to start health endpoint: %v", err)
+		}
+	}
+	if err := srv.Start(ctx); err != nil {
 		log.Fatalf("server encountered an error: %v", err)
 	}
 
 	<-ctx.Done()
-	log.Printf("shutdown signal received, shutting down...")
+	log.Printf("shutdown signal received, draining...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("server shutdown incomplete: %v", err)
+	}
+	log.Printf("server stopped")
 }

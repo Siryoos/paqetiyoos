@@ -1,0 +1,31 @@
+====
+t=12s: restarting server process
+t=  0s {'S.': 10080}
+t=  2s {'S.': 13440}
+t=  4s {'S.': 13344}
+t=  6s {'S.': 13440}
+t=  8s {'S.': 13392}
+t= 10s {'S.': 13128}
+t= 12s {'S.': 2400}
+t= 22s {'S.': 538, 'P.': 13}
+t= 24s {'S.': 13427}
+t= 26s {'S.': 13357}
+t= 28s {'S.': 12936}
+t= 30s {'S.': 13296}
+t= 32s {'S.': 12720}
+t= 34s {'S.': 13416}
+t= 36s {'S.': 2592}
+{"dir":"down","conns":2,"ok":400,"fail":2,"bytes":209977344,"seconds":36.061787879,"goodput_mbps":46.58168246223353,"setup_p50_ms":0.42,"setup_p99_ms":1.777}
+results.jsonl
+up-base-cli__new-srv-guard.log
+up-new-cli-ack__new-srv-guard.log
+up-new-cli-auto__new-srv-auto-guard.log
+up-new-cli__new-srv-guard.log
+{"dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 63.442560671, "goodput_mbps": 16.924629344143327, "setup_p50_ms": 0.908, "setup_p99_ms": 1.123, "srv_out_segs": 33119, "srv_retrans_segs": 0, "srv_lost_segs": 0, "shaper_dropped": 13, "label": "base-cli__new-srv-guard|up", "cli_cpu_s": 2.48, "srv_cpu_s"
+{"dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 22.469460925, "goodput_mbps": 47.78671938699393, "setup_p50_ms": 1.016, "setup_p99_ms": 1.128, "srv_out_segs": 107258, "srv_retrans_segs": 4260, "srv_lost_segs": 3534, "shaper_dropped": 511, "label": "base-cli__new-srv-guard|down", "cli_cpu_s": 3.82, 
+{"dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 22.681867217, "goodput_mbps": 47.33921655247295, "setup_p50_ms": 1.096, "setup_p99_ms": 1.192, "srv_out_segs": 75806, "srv_retrans_segs": 4, "srv_lost_segs": 4, "shaper_dropped": 16, "label": "new-cli__new-srv-guard|up", "cli_cpu_s": 2.32, "srv_cpu_s": 
+{"dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 17.190600402, "goodput_mbps": 62.46098442699406, "setup_p50_ms": 0.606, "setup_p99_ms": 0.646, "srv_out_segs": 117057, "srv_retrans_segs": 13732, "srv_lost_segs": 12965, "shaper_dropped": 580, "label": "new-cli__new-srv-guard|down", "cli_cpu_s": 3.78,
+{"dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 22.788057161, "goodput_mbps": 47.118620793949304, "setup_p50_ms": 91.913, "setup_p99_ms": 91.978, "srv_out_segs": 76728, "srv_retrans_segs": 3, "srv_lost_segs": 3, "shaper_dropped": 16, "label": "new-cli-ack__new-srv-guard|up", "cli_cpu_s": 2.3, "srv_cp
+{"dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 17.549247306, "goodput_mbps": 61.18449442745575, "setup_p50_ms": 96.119, "setup_p99_ms": 96.164, "srv_out_segs": 114579, "srv_retrans_segs": 11291, "srv_lost_segs": 10426, "shaper_dropped": 543, "label": "new-cli-ack__new-srv-guard|down", "cli_cpu_s":
+{"dir": "up", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 19.023565272, "goodput_mbps": 56.442722941130086, "setup_p50_ms": 0.763, "setup_p99_ms": 1.112, "srv_out_segs": 80957, "srv_retrans_segs": 4, "srv_lost_segs": 4, "shaper_dropped": 10, "label": "new-cli-auto__new-srv-auto-guard|up", "cli_cpu_s": 2.52, "s
+{"dir": "down", "conns": 4, "ok": 4, "fail": 0, "bytes": 134217728, "seconds": 16.847772203, "goodput_mbps": 63.73197661164982, "setup_p50_ms": 0.644, "setup_p99_ms": 0.688, "srv_out_segs": 118157, "srv_retrans_segs": 14835, "srv_lost_segs": 14065, "shaper_dropped": 626, "label": "new-cli-auto__new-srv-auto-guard|down", "cli_cpu

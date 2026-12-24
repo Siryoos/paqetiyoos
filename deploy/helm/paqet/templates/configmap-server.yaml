@@ -1,0 +1,83 @@
+{{- if .Values.server.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "paqet.serverName" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+data:
+  config.yaml.tmpl: |
+    role: server
+    log:
+      level: {{ .Values.server.logLevel | quote }}
+    listen:
+      addr: ":{{ .Values.server.port }}"
+    network:
+      interface: "__INTERFACE__"
+      ipv4:
+        addr: "__POD_IP__:{{ .Values.server.port }}"
+        router_mac: "__ROUTER_MAC__"
+    transport:
+      protocol: kcp
+      conn: 1
+      kcp:
+        mode: fast
+        block: aes-128-gcm
+        key_file: "/etc/paqet/secrets/{{ .Values.server.kcpKeyFile }}"
+        replay_guard: true
+    security:
+      strict: true
+    accounts:
+      enabled: true
+      require: true
+      list:
+{{- range .Values.server.accounts }}
+        - id: {{ .id | quote }}
+          token_file: "/etc/paqet/secrets/{{ .tokenKey }}"
+          max_streams: {{ .maxStreams | default 0 }}
+          max_sessions: {{ .maxSessions | default 0 }}
+          bandwidth_kbps: {{ .bandwidthKbps | default 0 }}
+{{- if .disabled }}
+          disabled: true
+{{- end }}
+{{- if .expiresAt }}
+          expires_at: {{ .expiresAt | quote }}
+{{- end }}
+{{- if .allowedExits }}
+          allowed_exits:
+{{- range .allowedExits }}
+            - {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+    exits:
+{{- range .Values.server.exits }}
+      - tag: {{ .tag | quote }}
+        label: {{ .label | quote }}
+        country: {{ .country | quote }}
+        kind: {{ .kind | quote }}
+{{- if eq .kind "socks5" }}
+        socks: {{ .socks | quote }}
+{{- end }}
+{{- if eq .kind "auto" }}
+        members:
+{{- range .members }}
+          - {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+    egress:
+      deny_private: {{ .Values.server.egress.denyPrivate }}
+      deny_cidrs:
+{{- range .Values.server.egress.denyCIDRs }}
+        - {{ . | quote }}
+{{- end }}
+      max_streams: {{ .Values.server.egress.maxStreams | default 0 }}
+    metrics:
+      listen: "127.0.0.1:{{ .Values.server.metricsPort }}"
+      pprof: false
+    health:
+      listen: "0.0.0.0:{{ .Values.server.healthPort }}"
+{{- end }}

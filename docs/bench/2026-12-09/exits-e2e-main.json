@@ -1,0 +1,87 @@
+[
+ {
+  "test": "exit list authorised",
+  "ok": true,
+  "detail": "['de', 'gb2', 'gb3']"
+ },
+ {
+  "test": "upstream addresses not disclosed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "unknown exit rejected client-side",
+  "ok": true,
+  "detail": "{'error': 'exit \"nope\" is not authorized for this client'}"
+ },
+ {
+  "test": "select gb2",
+  "ok": true,
+  "detail": "{'selected': 'gb2', 'streams_closed': 0}"
+ },
+ {
+  "test": "new conn uses gb2",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "after change: NEW conn uses gb3",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "after change: EXISTING conn keeps gb2",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "per-connection override (de) independent of global",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "global unchanged by override",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "reset reports closed streams",
+  "ok": true,
+  "detail": "{'selected': 'gb2', 'streams_closed': 4}"
+ },
+ {
+  "test": "reset closes existing connections",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "post-reset new conn uses gb2",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "loopback destination refused via gb2",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "loopback destination refused via de",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "loopback destination refused via gb3",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "localhost name refused",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "test": "status counters",
+  "ok": true,
+  "detail": "{'streams_opened': 5, 'streams_failed': 4, 'exit_changes': 3}"
+ }
+]

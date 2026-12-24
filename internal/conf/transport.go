@@ -9,6 +9,10 @@ type Transport struct {
 	Protocol string `yaml:"protocol"`
 	Conn     int    `yaml:"conn"`
 	KCP      *KCP   `yaml:"kcp"`
+	// ConnectAck makes the client wait for the server to confirm the outbound
+	// TCP dial before reporting success (SOCKS5/forward). Requires a server that
+	// supports PTCPA; leave false until all servers are upgraded.
+	ConnectAck bool `yaml:"connect_ack"`
 }
 
 func (t *Transport) setDefaults(role string) {

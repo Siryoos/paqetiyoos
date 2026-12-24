@@ -1,0 +1,118 @@
+=== x2 cli allocs (alloc_space)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: alloc_space
+Time: 2026-12-09 14:37:53 UTC
+Showing nodes accounting for 45615.22kB, 100% of 45615.22kB total
+Showing top 14 nodes out of 40
+      flat  flat%   sum%        cum   cum%
+   16385kB 35.92% 35.92% 31747.38kB 69.60%  github.com/xtaci/kcp-go/v5.(*KCP).parse_data
+14336.88kB 31.43% 67.35% 14336.88kB 31.43%  github.com/xtaci/kcp-go/v5.(*segmentHeap).Pop
+10752.49kB 23.57% 90.92% 12288.52kB 26.94%  paqet/internal/socket.(*RecvHandle).Read
+ 1536.02kB  3.37% 94.29%  1536.02kB  3.37%  slices.Clone[go.shape.[]uint8,go.shape.uint8] (inline)
+ 1025.50kB  2.25% 96.54%  1025.50kB  2.25%  github.com/xtaci/kcp-go/v5.newPacketBufferPool.func1
+  544.67kB  1.19% 97.73%   544.67kB  1.19%  net.open
+  518.65kB  1.14% 98.87%   518.65kB  1.14%  github.com/gopacket/gopacket/layers.map.init.80
+  516.01kB  1.13%   100%   516.01kB  1.13%  github.com/xtaci/smux.NewAllocator.func1
+         0     0%   100% 14336.88kB 31.43%  container/heap.Pop
+         0     0%   100%   518.65kB  1.14%  github.com/gopacket/gopacket/layers.init
+         0     0%   100%   544.67kB  1.19%  github.com/spf13/cobra.(*Command).Execute
+         0     0%   100%   544.67kB  1.19%  github.com/spf13/cobra.(*Command).ExecuteC
+         0     0%   100%   544.67kB  1.19%  github.com/spf13/cobra.(*Command).execute
+         0     0%   100% 31747.38kB 69.60%  github.com/xtaci/kcp-go/v5.(*KCP).Input
+=== x2 cli mutex (delay)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: delay
+Time: 2026-12-09 14:37:53 UTC
+Showing nodes accounting for 111.92us, 100% of 111.92us total
+Showing top 10 nodes out of 15
+      flat  flat%   sum%        cum   cum%
+  111.92us   100%   100%   111.92us   100%  runtime.unlock (inline)
+         0     0%   100%   111.92us   100%  github.com/gopacket/gopacket/pcap.(*Handle).ZeroCopyReadPacketData
+         0     0%   100%   111.92us   100%  github.com/gopacket/gopacket/pcap.(*Handle).getNextBufPtrLocked
+         0     0%   100%   111.92us   100%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket (inline)
+         0     0%   100%   111.92us   100%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket.func1 (inline)
+         0     0%   100%   111.92us   100%  github.com/gopacket/gopacket/pcap._Cfunc_pcap_wait
+         0     0%   100%   111.92us   100%  github.com/xtaci/kcp-go/v5.(*UDPSession).readLoop
+         0     0%   100%   111.92us   100%  github.com/xtaci/kcp-go/v5.(*UDPSession).readLoopGeneric
+         0     0%   100%   111.92us   100%  paqet/internal/socket.(*PacketConn).ReadFrom
+         0     0%   100%   111.92us   100%  paqet/internal/socket.(*RecvHandle).Read
+=== x2 cli block (delay)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: delay
+Time: 2026-12-09 14:37:53 UTC
+Showing nodes accounting for 360.21s, 100% of 360.21s total
+Dropped 24 nodes (cum <= 1.80s)
+Showing top 10 nodes out of 24
+      flat  flat%   sum%        cum   cum%
+   289.99s 80.51% 80.51%    289.99s 80.51%  runtime.selectgo
+    70.22s 19.49%   100%     70.22s 19.49%  sync.(*Cond).Wait
+         0     0%   100%     36.34s 10.09%  github.com/xtaci/kcp-go/v5.(*TimedSched).run
+         0     0%   100%      5.90s  1.64%  github.com/xtaci/kcp-go/v5.(*UDPSession).Read
+         0     0%   100%     36.34s 10.09%  github.com/xtaci/kcp-go/v5.NewTimedSched.gowrap1
+         0     0%   100%     70.22s 19.49%  github.com/xtaci/kcp-go/v5.sendWorker
+         0     0%   100%        36s  9.99%  github.com/xtaci/smux.(*Session).keepalive
+         0     0%   100%      5.90s  1.64%  github.com/xtaci/smux.(*Session).recvLoop
+         0     0%   100%     36.31s 10.08%  github.com/xtaci/smux.(*Session).sendLoop
+         0     0%   100%     36.31s 10.08%  github.com/xtaci/smux.(*Session).shaperLoop
+=== x2 srv allocs (alloc_space)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: alloc_space
+Time: 2026-12-09 14:37:53 UTC
+Showing nodes accounting for 28219.88kB, 100% of 28219.88kB total
+Showing top 14 nodes out of 45
+      flat  flat%   sum%        cum   cum%
+14359.15kB 50.88% 50.88% 14359.15kB 50.88%  github.com/xtaci/kcp-go/v5.(*sendQueue).push
+ 4608.11kB 16.33% 67.21%  4608.11kB 16.33%  paqet/internal/socket.(*SendHandle).Write
+ 3076.50kB 10.90% 78.11%  3076.50kB 10.90%  github.com/xtaci/kcp-go/v5.newPacketBufferPool.func1
+ 2048.09kB  7.26% 85.37%  2048.09kB  7.26%  container/list.(*List).insertValue (inline)
+ 1536.09kB  5.44% 90.82%  3584.19kB 12.70%  github.com/xtaci/smux.(*shaperQueue).Push
+ 1024.06kB  3.63% 94.44%  1024.06kB  3.63%  github.com/xtaci/smux.(*shaperHeap).Pop
+  528.17kB  1.87% 96.32%   528.17kB  1.87%  github.com/xtaci/kcp-go/v5.(*RingBuffer[go.shape.c3411611b6ad746af2af24da2708ce7ebd806c69647f610a489203058035d5cc]).grow
+  521.05kB  1.85% 98.16%   521.05kB  1.85%  sync.(*poolChain).pushHead
+  518.65kB  1.84%   100%   518.65kB  1.84%  github.com/gopacket/gopacket/layers.map.init.80
+         0     0%   100%  1024.06kB  3.63%  container/heap.Pop
+         0     0%   100%  2048.09kB  7.26%  container/list.(*List).PushBack (inline)
+         0     0%   100%   518.65kB  1.84%  github.com/gopacket/gopacket/layers.init
+         0     0%   100%  1537.20kB  5.45%  github.com/xtaci/kcp-go/v5.(*KCP).Input
+         0     0%   100%  1538.25kB  5.45%  github.com/xtaci/kcp-go/v5.(*KCP).Send
+=== x2 srv mutex (delay)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: delay
+Time: 2026-12-09 14:37:54 UTC
+Showing nodes accounting for 349.03us, 100% of 349.03us total
+Showing top 10 nodes out of 15
+      flat  flat%   sum%        cum   cum%
+  349.03us   100%   100%   349.03us   100%  runtime.unlock (inline)
+         0     0%   100%   349.03us   100%  github.com/gopacket/gopacket/pcap.(*Handle).ZeroCopyReadPacketData
+         0     0%   100%   349.03us   100%  github.com/gopacket/gopacket/pcap.(*Handle).getNextBufPtrLocked
+         0     0%   100%   349.03us   100%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket (inline)
+         0     0%   100%   349.03us   100%  github.com/gopacket/gopacket/pcap.(*Handle).waitForPacket.func1 (inline)
+         0     0%   100%   349.03us   100%  github.com/gopacket/gopacket/pcap._Cfunc_pcap_wait
+         0     0%   100%   349.03us   100%  github.com/xtaci/kcp-go/v5.(*Listener).readLoop
+         0     0%   100%   349.03us   100%  github.com/xtaci/kcp-go/v5.(*Listener).readLoopGeneric
+         0     0%   100%   349.03us   100%  paqet/internal/socket.(*PacketConn).ReadFrom
+         0     0%   100%   349.03us   100%  paqet/internal/socket.(*RecvHandle).Read
+=== x2 srv block (delay)
+File: paqet-x
+Build ID: 28db82a5ffc884a9481d5c39f2bd48653a6314b4
+Type: delay
+Time: 2026-12-09 14:37:54 UTC
+Showing nodes accounting for 348.79s, 100% of 348.79s total
+Dropped 7 nodes (cum <= 1.74s)
+Showing top 10 nodes out of 26
+      flat  flat%   sum%        cum   cum%
+   281.45s 80.69% 80.69%    281.45s 80.69%  runtime.selectgo
+    67.34s 19.31%   100%     67.34s 19.31%  sync.(*Cond).Wait
+         0     0%   100%     37.01s 10.61%  github.com/xtaci/kcp-go/v5.(*TimedSched).run
+         0     0%   100%     36.83s 10.56%  github.com/xtaci/kcp-go/v5.(*UDPSession).Read
+         0     0%   100%     30.73s  8.81%  github.com/xtaci/kcp-go/v5.(*UDPSession).WriteBuffers
+         0     0%   100%     37.01s 10.61%  github.com/xtaci/kcp-go/v5.NewTimedSched.gowrap1
+         0     0%   100%     67.34s 19.31%  github.com/xtaci/kcp-go/v5.sendWorker
+         0     0%   100%     34.25s  9.82%  github.com/xtaci/smux.(*Session).AcceptStream
+         0     0%   100%        36s 10.32%  github.com/xtaci/smux.(*Session).keepalive
+         0     0%   100%     36.83s 10.56%  github.com/xtaci/smux.(*Session).recvLoop

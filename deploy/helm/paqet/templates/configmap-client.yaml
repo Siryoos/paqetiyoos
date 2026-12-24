@@ -1,0 +1,42 @@
+{{- if .Values.client.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "paqet.clientName" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "paqet.labels" . | nindent 4 }}
+    app.kubernetes.io/component: client
+data:
+  config.yaml.tmpl: |
+    role: client
+    log:
+      level: {{ .Values.client.logLevel | quote }}
+    socks5:
+      - listen: {{ .Values.client.socksListen | quote }}
+    network:
+      interface: "__INTERFACE__"
+      ipv4:
+        addr: "__POD_IP__:0"
+        router_mac: "__ROUTER_MAC__"
+    server:
+      addr: {{ include "paqet.serverAddress" . | quote }}
+    transport:
+      protocol: kcp
+      conn: 1
+      connect_ack: true
+      kcp:
+        mode: fast
+        block: aes-128-gcm
+        key_file: "/etc/paqet/secrets/{{ .Values.client.kcpKeyFile }}"
+    security:
+      strict: true
+    account:
+      id: {{ .Values.client.account.id | quote }}
+      token_file: "/etc/paqet/secrets/{{ .Values.client.account.tokenKey }}"
+    metrics:
+      listen: "127.0.0.1:{{ .Values.client.metricsPort }}"
+      pprof: false
+    health:
+      listen: "0.0.0.0:{{ .Values.client.healthPort }}"
+{{- end }}

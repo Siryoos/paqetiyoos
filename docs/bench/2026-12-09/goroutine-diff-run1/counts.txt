@@ -1,0 +1,6 @@
+base goroutines=20 fds=10
+c3 goroutines=20 fds=10
+c6 goroutines=20 fds=10
+c9 goroutines=20 fds=10
+c12 goroutines=20 fds=10
+final goroutines=20 fds=10

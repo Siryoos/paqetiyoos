@@ -50,6 +50,7 @@ type SendHandle struct {
 	tsCounter   atomic.Uint32
 	tcpF        tcpF
 	ePool       sync.Pool
+	pace        *pacer
 }
 
 func NewSendHandle(cfg *conf.Network) (*SendHandle, error) {
@@ -70,6 +71,7 @@ func NewSendHandle(cfg *conf.Network) (*SendHandle, error) {
 	}
 
 	sh := &SendHandle{
+		pace:    newPacer(cfg.PaceMbps),
 		handle:  handle,
 		srcPort: uint16(cfg.Port),
 		tcpF:    tcpF{tcpF: iterator.Iterator[conf.TCPF]{Items: cfg.TCP.LF}, clientTCPF: make(map[uint64]*iterator.Iterator[conf.TCPF])},
@@ -195,10 +197,14 @@ func (h *SendHandle) Write(payload []byte, addr *net.UDPAddr) error {
 	}
 
 	// pcap_sendpacket is not guaranteed thread-safe.
-	h.writeMu.Lock()
-	err := h.handle.WritePacketData(e.buf.Bytes())
-	h.writeMu.Unlock()
-	return err
+	registerTxMetrics()
+	h.pace.wait(len(e.buf.Bytes()))
+	return writeBackpressure(func() error {
+		h.writeMu.Lock()
+		err := h.handle.WritePacketData(e.buf.Bytes())
+		h.writeMu.Unlock()
+		return err
+	})
 }
 
 func (h *SendHandle) getClientTCPF(dstIP net.IP, dstPort uint16) conf.TCPF {

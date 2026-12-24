@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Paqetiyoos Core (the transport engine) is started by the root helper.
+  Raw sockets come from root, not from entitlements.
+-->
+<plist version="1.0"><dict/></plist>

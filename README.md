@@ -5,6 +5,9 @@
 
 paqet is a raw-packet proxy that tunnels traffic inside raw TCP packets. Instead of relying on the host's TCP/IP stack, it crafts and captures packets directly, while KCP provides fast, reliable, encrypted transport.
 
+> [!NOTE]
+> **Privacy scope.** The Paqetiyoos macOS VPN app (in `macos/`) provides a network privacy boundary between this Mac and external internet services. It cannot eliminate browser fingerprinting, cookies, account identifiers, device identifiers, timezone, locale, or application-level tracking. It does not modify browser settings, spoof hardware identifiers, or falsify geolocation. See `docs/MACOS.md`, `docs/SECURITY.md`, and `CHANGELOG.md` for the privacy threat model, the three privacy modes (Smart Routing, Strict Privacy, Lockdown), and documented limitations.
+
 > [!WARNING]
 > This project is in active development. APIs, configuration formats, and interfaces may change without notice. Use with caution in production environments.
 

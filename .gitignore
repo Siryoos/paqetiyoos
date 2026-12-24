@@ -41,3 +41,14 @@ Thumbs.db
 build/
 dist/
 tmp/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# local agent tooling / build leftovers
+/.rtk/
+/.serena/
+/.ignore
+/CLAUDE.md
+/macos/helper/helper
+/macos/assets/AppIcon.iconset/

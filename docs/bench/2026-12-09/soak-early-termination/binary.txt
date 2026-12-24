@@ -1,0 +1,1 @@
+Version:    v1.1.0-rc.1 Git Tag:    v1.1.0-rc.1 Git Commit: b5a5aeb577cab4d395dad0a91453e0e3d26a20a4 318704b781f858d7855ca8fc487a252b9f3a04933c38c13510a2070e680854de  /opt/bin/paqet-rc

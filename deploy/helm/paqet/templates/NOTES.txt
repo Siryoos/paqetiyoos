@@ -1,0 +1,16 @@
+Paqetiyoos release {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
+
+Server: {{ include "paqet.serverName" . }} (raw port {{ .Values.server.port }}, health :{{ .Values.server.healthPort }})
+Client: {{ include "paqet.clientName" . }} (SOCKS5 loopback {{ .Values.client.socksListen }}, health :{{ .Values.client.healthPort }})
+
+Secrets are NOT managed by this chart. Create them out of band with
+deploy/kubernetes/packetuse/create-secrets.sh before installing:
+  server Secret {{ .Values.server.secretName }} (keys: {{ .Values.server.kcpKeyFile }} + account token files)
+  client Secret {{ .Values.client.secretName }} (keys: {{ .Values.client.kcpKeyFile }} + {{ .Values.client.account.tokenKey }})
+
+The strict profile keeps metrics loopback-only; the metrics-relay sidecar
+exposes them on :{{ .Values.server.metricsRelayPort }} for ServiceMonitor.
+Check readiness:
+  kubectl -n {{ .Release.Namespace }} get deploy,pods,svc
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "paqet.serverName" . }}-metrics 9101:{{ .Values.service.metrics.port }}
+  curl -s http://127.0.0.1:9101/metrics | head

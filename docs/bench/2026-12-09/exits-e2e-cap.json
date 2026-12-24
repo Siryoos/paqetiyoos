@@ -1,0 +1,12 @@
+[
+ {
+  "test": "max_streams=8 enforced (>=5 of 14 refused)",
+  "ok": true,
+  "detail": "held=8 refused=6"
+ },
+ {
+  "test": "capacity returns after close",
+  "ok": true,
+  "detail": ""
+ }
+]
