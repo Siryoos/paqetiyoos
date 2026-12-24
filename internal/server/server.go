@@ -37,6 +37,7 @@ type Server struct {
 
 	metricsOnce sync.Once
 	unauthConns atomic.Int64
+	streamsOpen atomic.Int64 // open proxy streams of all types
 	nodeAPI     *http.Server
 	stop        context.CancelFunc // ends all streams and background work
 	background  sync.WaitGroup
