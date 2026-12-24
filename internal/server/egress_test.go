@@ -113,7 +113,7 @@ func TestTCPXViaSocksExit(t *testing.T) {
 			up, got := fakeSocks(t)
 			s := newSrv([]conf.Exit{{Tag: "gb2", Kind: "socks5", Socks: up}}, tc.deny)
 			cl, sv := net.Pipe()
-			go s.handleTCPX(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: tc.host, Port: 443}})
+			go s.handleProxy(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "gb2", Addr: &tnet.Addr{Host: tc.host, Port: 443}}, &connState{})
 			var a protocol.Proto
 			if err := a.Read(cl); err != nil || a.Status != protocol.AckOK {
 				t.Fatalf("ack %v %+v", err, a)
@@ -140,7 +140,7 @@ func TestTCPXViaSocksExit(t *testing.T) {
 func status(t *testing.T, s *Server, p protocol.Proto) byte {
 	cl, sv := net.Pipe()
 	defer cl.Close()
-	go s.handleTCPX(context.Background(), pipeStrm{sv}, &p)
+	go s.handleProxy(context.Background(), pipeStrm{sv}, &p, &connState{})
 	var a protocol.Proto
 	cl.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if err := a.Read(cl); err != nil {
@@ -191,7 +191,7 @@ func TestDirectDialDeniesRebind(t *testing.T) {
 func TestExitList(t *testing.T) {
 	s := newSrv([]conf.Exit{{Tag: "gb2", Label: "UK", Country: "GB", Kind: "socks5", Socks: "127.0.0.1:1"}}, true)
 	cl, sv := net.Pipe()
-	go s.handleExits(pipeStrm{sv})
+	go s.handleExits(pipeStrm{sv}, nil)
 	var r protocol.Proto
 	cl.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if err := r.Read(cl); err != nil || r.Type != protocol.PEXITL {
@@ -221,7 +221,7 @@ func TestAutoFailover(t *testing.T) {
 		{Tag: "auto", Kind: "auto", Members: []string{"dead", "live"}},
 	}, true)
 	cl, sv := net.Pipe()
-	go s.handleTCPX(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "auto", Addr: &tnet.Addr{Host: "example.com", Port: 443}})
+	go s.handleProxy(context.Background(), pipeStrm{sv}, &protocol.Proto{Type: protocol.PTCPX, Tag: "auto", Addr: &tnet.Addr{Host: "example.com", Port: 443}}, &connState{})
 	var a protocol.Proto
 	cl.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if err := a.Read(cl); err != nil || a.Status != protocol.AckOK {

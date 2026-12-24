@@ -30,27 +30,27 @@ func TestAuthenticateLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := mgr.Authenticate("good", "secret-good")
-	if err != nil || !s.Authenticated() || s.AccountID() != "good" {
+	s, err := mgr.Authenticate("good", "secret-good", nil)
+	if err != nil || s.AccountID() != "good" {
 		t.Fatalf("good auth: %v %+v", err, s)
 	}
-	if _, err := mgr.Authenticate("good", "wrong"); !errors.Is(err, ErrUnauthorized) {
+	if _, err := mgr.Authenticate("good", "wrong", nil); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("wrong token: %v", err)
 	}
-	if _, err := mgr.Authenticate("missing", "x"); !errors.Is(err, ErrUnauthorized) {
+	if _, err := mgr.Authenticate("missing", "x", nil); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("missing account: %v", err)
 	}
-	if _, err := mgr.Authenticate("disabled", "secret-off"); !errors.Is(err, ErrDisabled) {
+	if _, err := mgr.Authenticate("disabled", "secret-off", nil); !errors.Is(err, ErrDisabled) {
 		t.Fatalf("disabled: %v", err)
 	}
-	if _, err := mgr.Authenticate("expired", "secret-exp"); !errors.Is(err, ErrExpired) {
+	if _, err := mgr.Authenticate("expired", "secret-exp", nil); !errors.Is(err, ErrExpired) {
 		t.Fatalf("expired: %v", err)
 	}
-	s2, err := mgr.Authenticate("limited", "secret-lim")
+	s2, err := mgr.Authenticate("limited", "secret-lim", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mgr.Authenticate("limited", "secret-lim"); !errors.Is(err, ErrSessionLimit) {
+	if _, err := mgr.Authenticate("limited", "secret-lim", nil); !errors.Is(err, ErrSessionLimit) {
 		t.Fatalf("max sessions: %v", err)
 	}
 	if got := mgr.AuthFailures.Load(); got != 5 {
@@ -59,84 +59,61 @@ func TestAuthenticateLifecycle(t *testing.T) {
 	if got := mgr.ActiveSessions(); got != 2 {
 		t.Fatalf("active sessions = %d want 2", got)
 	}
-	mgr.Close(s)
-	mgr.Close(s2)
+	mgr.Release(s)
+	mgr.Release(s2)
 	if got := mgr.ActiveSessions(); got != 0 {
 		t.Fatalf("active after close = %d", got)
 	}
 }
 
-func TestAcquireStreamLimitsAndGlobalCap(t *testing.T) {
+func TestAcquireStreamLimit(t *testing.T) {
 	mgr, _ := New(conf.Accounts{Enabled: true, Require: true, List: []conf.Account{
-		mkAccount("a", "tok-a", func(a *conf.Account) { a.MaxStreams = 2 }),
+		mkAccount("a", "tok-a", func(a *conf.Account) { a.MaxStreams = 2; a.Expiry = time.Now().Add(time.Hour) }),
 	}})
-	s, err := mgr.Authenticate("a", "tok-a")
+	s, err := mgr.Authenticate("a", "tok-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var global atomic.Int64
-	add := func() int64 { return global.Add(1) }
-	sub := func() { global.Add(-1) }
-	rel1, err := mgr.AcquireStream(s, 2, add, sub)
+	rel1, err := mgr.AcquireStream(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rel2, err := mgr.AcquireStream(s, 2, add, sub)
+	rel2, err := mgr.AcquireStream(s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mgr.AcquireStream(s, 2, add, sub); !errors.Is(err, ErrStreamLimit) {
+	if _, err := mgr.AcquireStream(s); !errors.Is(err, ErrStreamLimit) {
 		t.Fatalf("account limit: %v", err)
 	}
 	rel1()
-	// Re-acquire after release.
-	rel3, err := mgr.AcquireStream(s, 2, add, sub)
+	rel3, err := mgr.AcquireStream(s)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("slot not reusable: %v", err)
 	}
 	rel2()
 	rel3()
-	if global.Load() != 0 {
-		t.Fatalf("global counter leaked: %d", global.Load())
+	if n := s.acct.streams.Load(); n != 0 {
+		t.Fatalf("stream counter leaked: %d", n)
 	}
-
-	// Global cap with an unlimited account.
-	mgr2, _ := New(conf.Accounts{Enabled: true, List: []conf.Account{mkAccount("u", "tok-u", nil)}})
-	su, _ := mgr2.Authenticate("u", "tok-u")
-	global.Store(0)
-	g1, err := mgr2.AcquireStream(su, 1, add, sub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := mgr2.AcquireStream(su, 1, add, sub); !errors.Is(err, ErrStreamLimit) {
-		t.Fatalf("global cap: %v", err)
-	}
-	g1()
-	if global.Load() != 0 {
-		t.Fatalf("global leaked: %d", global.Load())
-	}
-
 	// Expired mid-session denies new streams.
-	s.acct.expires = time.Now().Add(-time.Second)
-	if _, err := mgr.AcquireStream(s, 0, add, sub); !errors.Is(err, ErrExpired) {
+	mgr.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
+	if _, err := mgr.AcquireStream(s); !errors.Is(err, ErrExpired) {
 		t.Fatalf("expired mid-session: %v", err)
 	}
 }
 
 func TestSweepClosesExpiredSession(t *testing.T) {
 	mgr, _ := New(conf.Accounts{Enabled: true, List: []conf.Account{
-		mkAccount("a", "tok-a", nil),
+		mkAccount("a", "tok-a", func(a *conf.Account) { a.Expiry = time.Now().Add(time.Hour) }),
 	}})
-	s, err := mgr.Authenticate("a", "tok-a")
-	if err != nil {
+	var closed atomic.Int32
+	if _, err := mgr.Authenticate("a", "tok-a", closeFunc(func() error { closed.Add(1); return nil })); err != nil {
 		t.Fatal(err)
 	}
-	var closed atomic.Int32
-	mgr.RegisterCloser(s, closeFunc(func() error { closed.Add(1); return nil }))
 	if n := mgr.Sweep(); n != 0 {
 		t.Fatalf("premature sweep %d", n)
 	}
-	s.acct.expires = time.Now().Add(-time.Second)
+	mgr.now = func() time.Time { return time.Now().Add(2 * time.Hour) }
 	if n := mgr.Sweep(); n != 1 {
 		t.Fatalf("sweep closed %d want 1", n)
 	}
@@ -160,7 +137,7 @@ func TestExitAllowListAndBandwidth(t *testing.T) {
 			a.BandwidthKbps = 8 // 1000 bytes/s
 		}),
 	}})
-	s, _ := mgr.Authenticate("a", "tok-a")
+	s, _ := mgr.Authenticate("a", "tok-a", nil)
 	if !s.ExitAllowed("de-1") || s.ExitAllowed("us-1") {
 		t.Fatal("exit allow-list not enforced")
 	}
@@ -190,11 +167,11 @@ func TestBandwidthSharedAcrossSessions(t *testing.T) {
 	mgr, _ := New(conf.Accounts{Enabled: true, List: []conf.Account{
 		mkAccount("a", "tok-a", func(a *conf.Account) { a.BandwidthKbps = 80 }), // 10000 bytes/s
 	}})
-	s1, err := mgr.Authenticate("a", "tok-a")
+	s1, err := mgr.Authenticate("a", "tok-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s2, err := mgr.Authenticate("a", "tok-a")
+	s2, err := mgr.Authenticate("a", "tok-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

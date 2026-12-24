@@ -17,7 +17,6 @@ import (
 	"paqet/internal/accounts"
 	"paqet/internal/conf"
 	"paqet/internal/flog"
-	"paqet/internal/pkg/buffer"
 	"paqet/internal/protocol"
 	"paqet/internal/tnet"
 )
@@ -28,6 +27,8 @@ var (
 )
 
 var statStreamsExit atomic.Int64
+
+// streamsOpen counts the open proxy streams of all protocol types.
 var streamsOpen atomic.Int64
 
 // denied reports whether ip must never be dialled on behalf of a client.
@@ -160,11 +161,6 @@ func dialSocks(ctx context.Context, upstream, host string, port int) (net.Conn, 
 	return c, nil
 }
 
-func (s *Server) ack(strm tnet.Strm, status byte) {
-	a := protocol.Proto{Type: protocol.PACK, Status: status}
-	a.Write(strm)
-}
-
 // dialVia dials through one exit; an "auto" exit walks its members starting at
 // the last one that worked (health-aware failover, no shared global state
 // beyond that hint) and returns the first success.
@@ -246,34 +242,9 @@ func autoHint(tag string) *atomic.Int32 {
 	return v.(*atomic.Int32)
 }
 
-// handleTCPX serves a PTCPX stream without a bound connection state (used by
-// tests and legacy callers). The real server always calls handleTCPXState.
-func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Proto) {
-	s.handleTCPXState(ctx, strm, p, nil)
-}
-
-// handleTCPXState serves a PTCPX stream: validate account allow-list and tag,
-// screen destination, enforce account/global stream limits, dial through the
-// chosen exit, and pipe.
-func (s *Server) handleTCPXState(ctx context.Context, strm tnet.Strm, p *protocol.Proto, cs *connState) {
-	mgr := s.accountsMgr()
-	var sess *accounts.Session
-	if cs != nil {
-		sess = cs.session()
-	}
-	if mgr != nil && mgr.Enabled() && mgr.Require() && (sess == nil || !sess.Authenticated()) {
-		mgr.Rejected.Add(1)
-		statEgressRejected.Add(1)
-		s.ack(strm, protocol.AckUnauthorized)
-		return
-	}
-	if sess != nil && !sess.ExitAllowed(p.Tag) {
-		mgr.Rejected.Add(1)
-		statEgressRejected.Add(1)
-		flog.Warnf("stream %d: account %q not allowed exit %q", strm.SID(), sess.AccountID(), p.Tag)
-		s.ack(strm, protocol.AckDenied)
-		return
-	}
+// handleTCPX serves an admitted PTCPX stream: validate the tag, screen the
+// destination, dial through the chosen exit, acknowledge and pipe.
+func (s *Server) handleTCPX(ctx context.Context, strm tnet.Strm, p *protocol.Proto, sess *accounts.Session) {
 	ex := s.exitByTag(p.Tag)
 	if ex == nil {
 		statEgressRejected.Add(1)
@@ -287,12 +258,6 @@ func (s *Server) handleTCPXState(ctx context.Context, strm tnet.Strm, p *protoco
 		s.ack(strm, protocol.AckDenied)
 		return
 	}
-	rel, err := s.admitStream(cs)
-	if err != nil {
-		s.ack(strm, ackFor(err))
-		return
-	}
-	defer rel()
 	statStreamsExit.Add(1)
 	conn, err := s.dialVia(ctx, ex, p.Addr)
 	if err != nil {
@@ -307,35 +272,9 @@ func (s *Server) handleTCPXState(ctx context.Context, strm tnet.Strm, p *protoco
 		return
 	}
 	defer conn.Close()
-	a := protocol.Proto{Type: protocol.PACK}
-	if a.Write(strm) != nil {
+	if s.ack(strm, protocol.AckOK) != nil {
 		return
 	}
 	flog.Infof("accepted TCP stream %d via exit %s -> %s", strm.SID(), ex.Tag, p.Addr)
-	errChan := make(chan error, 2)
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); err := buffer.CopyT(conn, strm); buffer.CloseWrite(conn); errChan <- err }() // client -> target
-	go func() { defer wg.Done(); err := buffer.CopyT(strm, conn); buffer.CloseWrite(strm); errChan <- err }() // target -> client
-	select {
-	case err := <-errChan:
-		if err != nil {
-			flog.Errorf("TCP stream %d failed for %s: %v", strm.SID(), p.Addr, err)
-		}
-	case <-ctx.Done():
-	}
-	grace := time.NewTimer(30 * time.Second)
-	select {
-	case err := <-errChan:
-		if err != nil {
-			flog.Errorf("TCP stream %d failed for %s: %v", strm.SID(), p.Addr, err)
-		}
-	case <-ctx.Done():
-	case <-grace.C:
-		flog.Debugf("TCP stream %d half-close grace elapsed; tearing down", strm.SID())
-	}
-	grace.Stop()
-	conn.Close()
-	strm.Close()
-	wg.Wait()
+	pipeTCP(ctx, strm, conn, sess, p.Addr.String())
 }

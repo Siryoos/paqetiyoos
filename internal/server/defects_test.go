@@ -11,7 +11,6 @@ import (
 
 	"paqet/internal/conf"
 	"paqet/internal/protocol"
-	"paqet/internal/tnet"
 	"paqet/internal/tnet/kcp"
 )
 
@@ -71,24 +70,10 @@ func TestLegacyStreamsObeyAllowedExits(t *testing.T) {
 				t.Errorf("PTCPA: status %d want %d", got, want)
 			}
 
-			udp, err := net.ListenPacket("udp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer udp.Close()
-			go func() {
-				b := make([]byte, 64)
-				for {
-					n, from, err := udp.ReadFrom(b)
-					if err != nil {
-						return
-					}
-					udp.WriteTo(b[:n], from)
-				}
-			}()
+			udp := echoUDP(t)
 			for name, p := range map[string]protocol.Proto{
 				"PTCP": {Type: protocol.PTCP, Addr: loopback(target.Port)},
-				"PUDP": {Type: protocol.PUDP, Addr: loopback(udp.LocalAddr().(*net.UDPAddr).Port)},
+				"PUDP": {Type: protocol.PUDP, Addr: loopback(udp.Port)},
 			} {
 				cl := serveStrm(t, s, cs, p)
 				cl.SetDeadline(time.Now().Add(3 * time.Second))
@@ -122,7 +107,7 @@ func TestConcurrentAuthBindsOnce(t *testing.T) {
 			clients = append(clients, cl)
 			go func() {
 				defer sv.Close()
-				s.handleStrmState(context.Background(), pipeStrm{sv}, cs)
+				s.handleStrm(context.Background(), pipeStrm{sv}, cs)
 			}()
 		}
 		var wg sync.WaitGroup
@@ -155,7 +140,7 @@ func TestConcurrentAuthBindsOnce(t *testing.T) {
 		if got := s.accountsMgr().ActiveSessions(); ok != 1 || got != 1 {
 			t.Fatalf("round %d: %d identities accepted, %d sessions held, want 1 and 1", round, ok, got)
 		}
-		s.accountsMgr().Close(cs.session())
+		cs.release(s.accountsMgr())
 	}
 }
 
@@ -169,10 +154,12 @@ func serveOn(t *testing.T, s *Server, cfg *conf.KCP) (net.Addr, func()) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	s.listener = ln
-	go s.listen(ctx, ln)
-	context.AfterFunc(ctx, func() { ln.Close() })
+	s.serve(ctx, ln)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		s.Shutdown(ctx)
+	})
 	return pc.LocalAddr(), cancel
 }
 
@@ -192,7 +179,7 @@ func TestShutdownDrainsActiveStreams(t *testing.T) {
 		}
 	}()
 
-	s := &Server{cfg: &conf.Conf{Role: "server"}, active: map[tnet.Conn]struct{}{}}
+	s := &Server{cfg: &conf.Conf{Role: "server"}}
 	addr, terminate := serveOn(t, s, testKCP())
 	busy, idle := dialKCP(t, addr, testKCP()), dialKCP(t, addr, testKCP())
 	if err := idle.Ping(true); err != nil {

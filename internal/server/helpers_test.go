@@ -79,7 +79,7 @@ func serveStrm(t *testing.T, s *Server, cs *connState, p protocol.Proto) net.Con
 	t.Cleanup(func() { cl.Close() })
 	go func() {
 		defer sv.Close()
-		s.handleStrmState(context.Background(), pipeStrm{sv}, cs)
+		s.handleStrm(context.Background(), pipeStrm{sv}, cs)
 	}()
 	if err := p.Write(cl); err != nil {
 		t.Fatal(err)
@@ -107,3 +107,21 @@ func echoTCP(t *testing.T) *net.TCPAddr {
 }
 
 func loopback(port int) *tnet.Addr { return &tnet.Addr{Host: "127.0.0.1", Port: port} }
+
+// set changes a package variable for the duration of a test. Call it before
+// starting a server so that it is restored after the server has stopped.
+func set[T any](t *testing.T, v *T, to T) {
+	t.Helper()
+	old := *v
+	*v = to
+	t.Cleanup(func() { *v = old })
+}
+
+func eventually(t *testing.T, what string, f func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !f(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting: %s", what)
+		}
+	}
+}
