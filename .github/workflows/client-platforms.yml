@@ -1,0 +1,51 @@
+name: Client platforms
+# Runs the client on real macOS and Windows machines.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dev/**"]
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "macos/**"
+      - "windows/**"
+      - "go.mod"
+      - ".github/scripts/client_e2e/**"
+      - ".github/workflows/client-platforms.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-probe:
+    # Which hosted macOS label gets a machine at all?
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: sw_vers; uname -m; go version; swift --version
+      - run: go build -o paqet ./cmd && ./paqet version
+      - if: ${{ !cancelled() }}
+        run: go test -count=1 ./cmd/... ./internal/... ./macos/...
+      - if: ${{ !cancelled() }}
+        run: cd macos/App && swift build -c release --product Paqetiyoos
+      - name: Can a pair of fake Ethernet interfaces carry raw frames
+        if: ${{ !cancelled() }}
+        run: |
+          sudo ifconfig feth0 create; sudo ifconfig feth1 create
+          sudo ifconfig feth0 peer feth1
+          sudo ifconfig feth0 10.77.0.1/24 up; sudo ifconfig feth1 10.77.0.2/24 up
+          ifconfig feth0; ifconfig feth1
