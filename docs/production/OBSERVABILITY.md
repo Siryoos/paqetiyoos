@@ -19,11 +19,7 @@ python3 deploy/prometheus/check-metrics.py                    # only exported me
 ```
 
 The rules and dashboard have not been loaded into a live Prometheus or Grafana.
-CI does not run the last two commands yet.
-
-The account state, quota, traffic and TLS handshake series exist only on
-`dev/core`. Their alerts and panels are included and stay empty until that code
-is merged and deployed.
+CI runs all three.
 
 ## Runbook
 

@@ -14,12 +14,6 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT
-# On dev/core, not merged here yet. Remove this set after the merge.
-PENDING = {
-    "paqet_account_up_bytes_total", "paqet_account_down_bytes_total",
-    "paqet_account_quota_rejections_total", "paqet_account_state_flush_failures_total",
-    "paqet_tls_handshake_failures_total", "paqet_tls_handshake_rejected_total",
-}
 NAME = re.compile(r"\bpaqet_[a-z0-9_]+")
 FORBIDDEN = re.compile(r"\b(account|account_id|token|client_ip|remote_addr|destination)\s*(=~|!~|!=|=)")
 
@@ -56,11 +50,10 @@ for path, es in checked.items():
     for e in es:
         names = set(NAME.findall(e))
         used |= names
-        bad += [f"{path.name}: unknown metric {n}" for n in sorted(names - exported - PENDING)]
+        bad += [f"{path.name}: unknown metric {n}" for n in sorted(names - exported)]
         if FORBIDDEN.search(e):
             bad.append(f"{path.name}: per-customer label in {e}")
 print(f"{len(exported)} exported, {len(used)} used, {sum(map(len, checked.values()))} expressions")
-print("pending dev/core:", " ".join(sorted((used & PENDING) - exported)) or "none")
 print("exported but unused:", " ".join(sorted(n for n in exported - used if not n.startswith("paqet_kcp_"))) or "none")
 if bad:
     sys.exit("\n".join(bad))
