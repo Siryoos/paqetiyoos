@@ -1,6 +1,7 @@
 package kcp
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -45,48 +46,83 @@ func TestSndLimiterSteps(t *testing.T) {
 	}
 }
 
+type slowResult struct {
+	name                    string
+	stall, slowest, silence time.Duration // delivery, small request, packets
+	failed                  int           // requests not answered within 20 s
+	kbit                    float64
+	died                    bool
+}
+
+// runSlowLink saturates sessions over slowLink for a minute, in both directions
+// and with several seeds, and sends a small request every second.
+func runSlowLink(t *testing.T, cfg *conf.KCP, seeds int64) []slowResult {
+	const run = 60 * time.Second
+	var wg sync.WaitGroup
+	results := make([]slowResult, 2*seeds)
+	for i := range results {
+		seed, download := int64(i/2), i%2 == 0
+		cli, srv, _ := slowPairCfg(t, 10*seed+2, cfg)
+		from, to := cli, srv
+		if download {
+			from, to = srv, cli
+		}
+		count, gap := pumpCount(t, from, to)
+		r := &results[i]
+		r.name = fmt.Sprintf("seed %d download %v", seed, download)
+		start := time.Now()
+		wg.Go(func() {
+			for ; time.Since(start) < run && !r.died; time.Sleep(time.Second) {
+				t0 := time.Now()
+				if probe(cli) != nil {
+					r.failed++
+				}
+				r.slowest = max(r.slowest, time.Since(t0))
+				r.died = cli.Closed() || srv.Closed()
+			}
+			r.stall = gap()
+			r.kbit = float64(count.Load()) * 8 / time.Since(start).Seconds() / 1000
+		})
+		wg.Go(func() {
+			var silent time.Duration
+			for time.Since(start) < run && !cli.Closed() && !srv.Closed() {
+				a, _ := cli.Silence()
+				b, _ := srv.Silence()
+				silent = max(silent, a, b)
+				time.Sleep(20 * time.Millisecond)
+			}
+			r.silence = silent
+		})
+	}
+	wg.Wait()
+	for _, r := range results {
+		t.Logf("SLOWLINK adaptive=%v %s: died %v, failed requests %d, slowest request %.1fs, delivery stall %.1fs, packet silence %.1fs, %.0f kbit/s",
+			cfg.AdaptiveSndwnd, r.name, r.died, r.failed, r.slowest.Seconds(), r.stall.Seconds(), r.silence.Seconds(), r.kbit)
+	}
+	return results
+}
+
 // Hypothesis: the failures on the slow link come from the queue that a full
 // send window builds. With the window bounded by the round trip time, delivery
 // stalls stay below the old 8 s keepalive timeout and small requests get
 // through a saturated session, in both directions.
 func TestAdaptiveWindowBoundsQueue(t *testing.T) {
 	t.Parallel()
-	const run = 60 * time.Second
-	var wg sync.WaitGroup
-	for seed := range int64(4) {
-		for _, download := range []bool{true, false} {
-			cli, srv, _ := slowPairCfg(t, 10*seed+2, adaptive(slowCfg()))
-			from, to := cli, srv
-			if download {
-				from, to = srv, cli
-			}
-			count, gap := pumpCount(t, from, to)
-			wg.Go(func() {
-				var slowest time.Duration
-				for start := time.Now(); time.Since(start) < run; time.Sleep(time.Second) {
-					t0 := time.Now()
-					if err := probe(cli); err != nil {
-						t.Errorf("seed %d download %v: request at %v failed: %v", seed, download, t0.Sub(start), err)
-						return
-					}
-					slowest = max(slowest, time.Since(t0))
-				}
-				stall, got := gap(), count.Load()
-				if cli.Closed() || srv.Closed() {
-					t.Errorf("seed %d download %v: live session closed", seed, download)
-				}
-				kbit := float64(got) * 8 / run.Seconds() / 1000
-				t.Logf("seed %d download %v: longest stall %v, slowest request %v, %.0f kbit/s, srtt %d ms", seed, download, stall, slowest, kbit, from.UDPSession.GetSRTT())
-				if stall > 8*time.Second {
-					t.Errorf("seed %d download %v: delivery stalled for %v", seed, download, stall)
-				}
-				if kbit < 300 {
-					t.Errorf("seed %d download %v: only %.0f kbit/s of 1000", seed, download, kbit)
-				}
-			})
+	for _, r := range runSlowLink(t, adaptive(slowCfg()), 4) {
+		if r.died || r.failed > 0 || r.stall > 8*time.Second || r.kbit < 300 {
+			t.Errorf("queue not bounded: %+v", r)
 		}
 	}
-	wg.Wait()
+}
+
+// Prints the same measurement for the fixed and the adaptive window in the perf
+// gate job.
+func TestPerfGateSlowLink(t *testing.T) {
+	if os.Getenv("PAQET_PERF_GATE") == "" {
+		t.Skip("set PAQET_PERF_GATE=1")
+	}
+	runSlowLink(t, slowCfg(), 4)
+	runSlowLink(t, adaptive(slowCfg()), 4)
 }
 
 // probe sends a small request over c and waits for the echo.
