@@ -6,7 +6,7 @@ import (
 )
 
 // Security enables the strict production profile. Strict mode enforces
-// authenticated AEAD encryption, replay protection, secret keys supplied from
+// TLS, authenticated AEAD packet encryption, replay protection, secret keys supplied from
 // a file, no pprof and loopback-only metrics. Defaults stay compatible with
 // existing deployments until explicitly enabled.
 type Security struct {
@@ -23,6 +23,9 @@ func (c *Conf) validateSecurity() []error {
 	k := c.Transport.KCP
 	if k == nil {
 		return nil
+	}
+	if !c.Transport.TLS.Enabled {
+		errs = append(errs, fmt.Errorf("security.strict requires transport.tls.enabled"))
 	}
 	if slices.Contains(weakBlocks, k.Block_) {
 		errs = append(errs, fmt.Errorf("security.strict requires an authenticated cipher (aes-128-gcm), got %q", k.Block_))

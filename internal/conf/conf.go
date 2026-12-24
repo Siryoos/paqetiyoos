@@ -31,6 +31,8 @@ type Conf struct {
 	Account  ClientAccount `yaml:"account"`
 	Security Security      `yaml:"security"`
 	Health   Health        `yaml:"health"`
+	// NodeAPI is the management platform's control API (server only).
+	NodeAPI NodeAPI `yaml:"node_api"`
 }
 
 func LoadFromFile(path string) (*Conf, error) {
@@ -99,7 +101,9 @@ func (c *Conf) validate() error {
 
 	allErrors = append(allErrors, c.Network.validate()...)
 	allErrors = append(allErrors, c.Transport.validate()...)
+	allErrors = append(allErrors, c.validateTLS()...)
 	allErrors = append(allErrors, c.validateSecurity()...)
+	allErrors = append(allErrors, c.validateNodeAPI()...)
 	if c.Role == "server" {
 		allErrors = append(allErrors, c.Listen.validate()...)
 	} else {

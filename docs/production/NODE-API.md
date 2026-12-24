@@ -56,7 +56,9 @@ fields are rejected. Tokens and hashes are never logged or returned.
 
 ## 5. Endpoints
 
-Errors: `{"error":{"code":"...","message":"..."}}`.
+Errors: `{"error":{"code":"...","message":"..."}}`. Codes: 400
+`invalid_request`, 401 `unauthorized`, 404 `not_found`, 409 below, 413
+`body_too_large`, 500 `state_unavailable` (nothing was applied; retry).
 
 `GET /v1/info`
 
@@ -82,7 +84,8 @@ lost or restored). It does NOT change on a process restart.
 
 - `generation` greater than stored: apply, 200 (201 if created).
 - equal and identical body: 200, no-op. Equal and different: 409 `generation_conflict`.
-- lower: 409 `stale_generation`, body carries the stored generation.
+- lower: 409 `stale_generation`, body carries the stored generation as
+  `error.generation` (also on `generation_conflict`).
 - State is fsynced before the response. Response is the account document.
 - Sessions of that account that the new state no longer permits (disabled,
   expired, over quota, token hash removed) are closed before the response.
@@ -95,9 +98,12 @@ bytes already in flight; the node counts what it actually delivered.
 `DELETE /v1/accounts/{id}?generation=N` — same generation rules; closes its
 sessions. The final counters are kept as a tombstone and keep appearing in
 `/v1/usage` with `"deleted":true`. Deleting an absent account is 200.
-Re-creating an id continues its counters.
+Re-creating an id continues its counters. The tombstone also keeps its
+generation (it is written even if the id was never seen), so a delayed older
+`PUT` cannot bring a deleted account back.
 
-`GET /v1/accounts/{id}`, `GET /v1/accounts`
+`GET /v1/accounts/{id}`, `GET /v1/accounts` (`{"accounts":[...]}`; both include
+tombstones, with `"deleted":true` and status `disabled`)
 
     {"id":"...","generation":7,"disabled":false,"expires_at":null,
      "quota_total_bytes":null,"max_sessions":2,"max_streams":128,

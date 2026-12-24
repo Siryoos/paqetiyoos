@@ -10,6 +10,12 @@ import (
 	"time"
 )
 
+// ValidAccountID reports whether id has the account id syntax.
+func ValidAccountID(id string) bool { return accountIDRe.MatchString(id) }
+
+// ValidExitTag reports whether tag has the exit tag syntax.
+func ValidExitTag(tag string) bool { return tagRe.MatchString(tag) }
+
 var accountIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // Account is one server-side tenant identity. Limits are enforced per account,
@@ -41,6 +47,9 @@ type Accounts struct {
 	Enabled bool      `yaml:"enabled"`
 	Require bool      `yaml:"require"`
 	List    []Account `yaml:"list"`
+	// StateDir enables runtime accounts: they are managed through node_api and
+	// kept, with their usage counters, in this directory. Excludes List.
+	StateDir string `yaml:"state_dir"`
 }
 
 // ClientAccount configures a client's PAUTH identity. Token may be supplied
@@ -56,6 +65,14 @@ func (c *Conf) validateAccounts() []error {
 	a := &c.Accounts
 	if a.Require && !a.Enabled {
 		errs = append(errs, fmt.Errorf("accounts.require requires accounts.enabled"))
+	}
+	if a.StateDir != "" {
+		if !a.Enabled {
+			errs = append(errs, fmt.Errorf("accounts.state_dir requires accounts.enabled"))
+		}
+		if len(a.List) > 0 {
+			errs = append(errs, fmt.Errorf("accounts.state_dir and accounts.list are mutually exclusive"))
+		}
 	}
 	seen := map[string]bool{}
 	for i := range a.List {

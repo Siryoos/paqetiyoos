@@ -9,6 +9,7 @@ type Transport struct {
 	Protocol string `yaml:"protocol"`
 	Conn     int    `yaml:"conn"`
 	KCP      *KCP   `yaml:"kcp"`
+	TLS      TLS    `yaml:"tls"`
 	// ConnectAck makes the client wait for the server to confirm the outbound
 	// TCP dial before reporting success (SOCKS5/forward). Requires a server that
 	// supports PTCPA; leave false until all servers are upgraded.

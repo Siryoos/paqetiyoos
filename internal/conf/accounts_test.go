@@ -99,12 +99,13 @@ func TestStrictSecurityProfile(t *testing.T) {
 	if err := os.WriteFile(keyPath, []byte("0123456789abcdef0123456789abcdef\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	cert, key, _ := writeTestCert(t, dir)
 	base := func() *Conf {
 		return &Conf{
 			Role:      "server",
 			Security:  Security{Strict: true},
 			Accounts:  Accounts{Enabled: true, Require: true, List: []Account{{ID: "a", Token: "tok"}}},
-			Transport: Transport{Protocol: "kcp", Conn: 1, KCP: serverKCPForStrict(dir)},
+			Transport: Transport{Protocol: "kcp", Conn: 1, KCP: serverKCPForStrict(dir), TLS: TLS{Enabled: true, CertFile: cert, KeyFile: key}},
 		}
 	}
 	c := base()
@@ -126,6 +127,8 @@ func TestStrictSecurityProfile(t *testing.T) {
 		mut  func(*Conf)
 		want string
 	}{
+		{"no tls", func(c *Conf) { c.Transport.TLS.Enabled = false }, "transport.tls"},
+		{"no tls on client", func(c *Conf) { c.Role = "client"; c.Transport.TLS.Enabled = false }, "transport.tls"},
 		{"weak cipher", func(c *Conf) { c.Transport.KCP.Block_ = "aes" }, "authenticated cipher"},
 		{"inline key", func(c *Conf) { c.Transport.KCP.Key = "inline"; c.Transport.KCP.KeyFile = "" }, "key_file"},
 		{"no replay", func(c *Conf) { c.Transport.KCP.ReplayGuard = false }, "replay_guard"},
@@ -154,6 +157,7 @@ func TestStrictSecurityProfile(t *testing.T) {
 
 func TestLoadStrictConfigFromYAML(t *testing.T) {
 	dir := t.TempDir()
+	cert, key, _ := writeTestCert(t, dir)
 	keyPath := filepath.Join(dir, "key")
 	if err := os.WriteFile(keyPath, []byte("0123456789abcdef0123456789abcdef\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -178,6 +182,10 @@ transport:
     block: aes-128-gcm
     key_file: "` + keyPath + `"
     replay_guard: true
+  tls:
+    enabled: true
+    cert_file: "` + cert + `"
+    key_file: "` + key + `"
 security:
   strict: true
 accounts:
@@ -200,7 +208,7 @@ health:
 	if err != nil {
 		t.Fatalf("strict config failed to load: %v", err)
 	}
-	if cfg.Transport.KCP.Block == nil || !cfg.Accounts.Enabled || !cfg.Accounts.List[0].HashSet {
+	if cfg.Transport.KCP.Block == nil || cfg.Transport.KCP.TLS == nil || !cfg.Accounts.Enabled || !cfg.Accounts.List[0].HashSet {
 		t.Fatalf("runtime fields missing: %+v", cfg)
 	}
 }
