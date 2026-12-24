@@ -60,9 +60,9 @@ func acceptOne(t *testing.T, l tnet.Listener) *Conn {
 	return c.(*Conn)
 }
 
-// transfer sends from one end to the other until the connection ends. The
+// pump sends from one end to the other until the connection ends. The
 // result is the longest time in which nothing was delivered in order.
-func transfer(t *testing.T, from, to *Conn) (gap func() time.Duration) {
+func pump(t *testing.T, from, to *Conn) (gap func() time.Duration) {
 	t.Helper()
 	st, err := from.OpenStrm()
 	if err != nil {
@@ -119,7 +119,7 @@ func TestSlowLinkIsNotSilent(t *testing.T) {
 			if download {
 				from, to = srv, cli
 			}
-			gap := transfer(t, from, to)
+			gap := pump(t, from, to)
 			wg.Go(func() {
 				var silent time.Duration
 				for start := time.Now(); time.Since(start) < run; time.Sleep(20 * time.Millisecond) {
@@ -152,7 +152,7 @@ func TestSlowLinkIsNotSilent(t *testing.T) {
 func TestNewConnectionSurvivesBacklog(t *testing.T) {
 	t.Parallel()
 	old, srv, l := slowPair(t, 7)
-	transfer(t, srv, old)
+	pump(t, srv, old)
 	time.Sleep(6 * time.Second)
 	addr := l.Addr()
 	old.Close()
