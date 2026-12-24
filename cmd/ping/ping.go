@@ -38,6 +38,9 @@ func sendPacket() {
 	}
 
 	netCfg := cfg.Network
+	if netCfg.Interface == nil {
+		log.Fatalf("the configured network interface does not exist")
+	}
 	packetConn, err := socket.New(&netCfg)
 	if err != nil {
 		log.Fatalf("failed to create raw socket: %v", err)

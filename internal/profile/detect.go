@@ -38,8 +38,9 @@ type Detector struct {
 	Run      func(name string, args ...string) (string, error)
 	Iface    func(name string) (iface, error)
 	Lookup   func(host string) ([]netip.Addr, error)
-	Nudge    func(netip.Addr) // makes the kernel resolve a neighbour
-	Wait     time.Duration    // between neighbour table reads
+	Nudge    func(netip.Addr)                                     // makes the kernel resolve a neighbour
+	Wait     time.Duration                                        // between neighbour table reads
+	Native   func(server netip.Addr, want string) (Uplink, error) // Windows: asks the system itself
 }
 
 func NewDetector() *Detector {
@@ -64,7 +65,8 @@ func NewDetector() *Detector {
 				c.Close()
 			}
 		},
-		Wait: 200 * time.Millisecond,
+		Wait:   200 * time.Millisecond,
+		Native: detectNative,
 	}
 }
 
@@ -124,6 +126,11 @@ func (d *Detector) Detect(server netip.Addr, want string) (Uplink, error) {
 	}
 	var routes []route
 	switch d.GOOS {
+	case "windows":
+		if d.Native == nil {
+			return Uplink{}, errors.New("automatic network detection is not available")
+		}
+		return d.Native(server, want)
 	case "linux":
 		b, err := d.ReadFile("/proc/net/route")
 		if err != nil {
@@ -314,7 +321,7 @@ func usableMAC(s string) net.HardwareAddr {
 var guidRe = regexp.MustCompile(`^\\Device\\NPF_\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`)
 
 // Manual builds an uplink from values given by the user. It is the way in where
-// detection is not available: Windows, IPv6 and unusual networks.
+// detection is not available: IPv6 and unusual networks.
 func Manual(goos string, server netip.Addr, ifname, addr, mac, guid string) (Uplink, error) {
 	u := Uplink{Interface: ifname, GUID: guid, RouterMAC: usableMAC(mac)}
 	a, err := netip.ParseAddr(addr)

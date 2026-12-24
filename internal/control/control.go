@@ -6,6 +6,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -16,8 +17,14 @@ import (
 	"paqet/internal/flog"
 )
 
-func Start(ctx context.Context, c *client.Client, cfg conf.Control) error {
-	_ = os.Remove(cfg.Socket)
+// Start serves the API until ctx is done. stop, which may be nil, ends the
+// client: "paqet stop" uses it where a process cannot be sent a signal.
+func Start(ctx context.Context, c *client.Client, cfg conf.Control, stop func()) error {
+	if conn, err := net.DialTimeout("unix", cfg.Socket, time.Second); err == nil {
+		conn.Close()
+		return errors.New("another client with this configuration is already running")
+	}
+	_ = os.Remove(cfg.Socket) // left behind by a crash
 	ln, err := net.Listen("unix", cfg.Socket)
 	if err != nil {
 		return err
@@ -72,6 +79,14 @@ func Start(ctx context.Context, c *client.Client, cfg conf.Control) error {
 			return
 		}
 		js(w, 200, map[string]any{"streams_closed": c.ResetStreams()})
+	})
+	mux.HandleFunc("/v1/stop", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || stop == nil {
+			js(w, 405, map[string]string{"error": "POST only"})
+			return
+		}
+		js(w, 200, map[string]string{"ok": "stopping"})
+		time.AfterFunc(100*time.Millisecond, stop) // lets the reply out first
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(ln)

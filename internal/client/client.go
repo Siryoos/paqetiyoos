@@ -19,6 +19,8 @@ type Client struct {
 	udpPool *udpPool
 	ex      exitState
 	account refusalState
+	info    accountInfo
+	uplink  *uplink // nil unless network.auto_detect is set
 
 	root      context.Context // cancelled by Close
 	cancel    context.CancelFunc
@@ -33,9 +35,12 @@ type Client struct {
 func New(cfg *conf.Conf) (*Client, error) {
 	c := &Client{cfg: cfg, pool: &pool{}, udpPool: newUDPPool()}
 	c.root, c.cancel = context.WithCancel(context.Background())
-	tc := &timedConn{cfg: cfg}
+	if cfg.Network.AutoDetect {
+		c.uplink = newUplink(cfg)
+	}
+	tc := &timedConn{cfg: cfg, uplink: c.uplink}
 	for i := range cfg.Transport.Conn {
-		s := &slot{id: i + 1, ctx: c.root, account: &c.account, dial: tc.createConn, post: func(cn tnet.Conn) { _ = tc.sendTCPF(cn) }}
+		s := &slot{id: i + 1, ctx: c.root, account: &c.account, wake: make(chan struct{}, 1), dial: tc.createConn, post: func(cn tnet.Conn) { _ = tc.sendTCPF(cn) }}
 		if cfg.Account.ID != "" { // every installed session has passed PAUTH
 			s.bye = tc.sendBye
 		}
@@ -122,7 +127,7 @@ func (c *Client) connect() error {
 			}
 			wait, _ := s.note(err, 0, 0)
 			s.start(func() {
-				if sleep(s.context(), wait) {
+				if s.pause(wait) {
 					s.redial()
 				}
 			})
@@ -160,6 +165,10 @@ func (c *Client) Start(ctx context.Context) error {
 	}
 	c.registerRefusalMetrics()
 	c.background(func() { c.udpPool.ticker(c.root) })
+	c.background(c.watchUplink)
+	if c.cfg.Account.ID != "" {
+		c.background(c.pollAccount)
+	}
 	metrics.Register(metrics.Gauge{Name: "paqet_client_ready", Help: "1 when at least one transport session is usable", Value: func() float64 {
 		if c.Ready() {
 			return 1

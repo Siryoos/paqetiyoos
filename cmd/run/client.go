@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"paqet/cmd/diag"
 	"paqet/internal/client"
 	"paqet/internal/conf"
 	"paqet/internal/control"
@@ -27,18 +28,22 @@ func startClient(cfg *conf.Conf) {
 			log.Fatalf("failed to start health endpoint: %v", err)
 		}
 	}
+	// Before Start, whose first connection may take long: that is when a user
+	// asks for the status.
+	if cfg.Control.Socket != "" {
+		if err := control.Start(ctx, cl, cfg.Control, stop); err != nil {
+			log.Fatalf("control socket: %v", err)
+		}
+	}
+	if err := diag.PacketLibrary(); err != nil {
+		log.Fatalf("cannot start: %v", err)
+	}
 	if err := cl.Start(ctx); err != nil {
 		if ctx.Err() != nil {
 			log.Printf("client stopped before it was connected")
 			return
 		}
 		log.Fatalf("client encountered an error: %v", err)
-	}
-
-	if cfg.Control.Socket != "" {
-		if err := control.Start(ctx, cl, cfg.Control); err != nil {
-			log.Fatalf("control socket: %v", err)
-		}
 	}
 
 	for _, ss := range cfg.SOCKS5 {

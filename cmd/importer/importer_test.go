@@ -2,6 +2,8 @@ package importer
 
 import (
 	"bytes"
+	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +23,12 @@ var doc = `{"format":"paqet-profile","version":1,"name":"n",
 "account":{"id":"acct-1","token":"` + token + `"},"exit":"direct","expires_at":"2020-01-01T00:00:00Z"}`
 
 func exec(goos, stdin string, args ...string) (string, error) {
-	c := newCmd(goos, profile.NewDetector())
+	d := profile.NewDetector()
+	d.GOOS = goos
+	d.Native = func(netip.Addr, string) (profile.Uplink, error) {
+		return profile.Uplink{}, errors.New("no adapter")
+	}
+	c := newCmd(goos, d)
 	var out bytes.Buffer
 	c.SetIn(strings.NewReader(stdin))
 	c.SetOut(&out)
@@ -62,7 +69,7 @@ func TestImport(t *testing.T) {
 	}
 }
 
-func TestImportWindowsAsksForValues(t *testing.T) {
+func TestImportWindowsAsksForValuesIfDetectionFails(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "paqet")
 	_, err := exec("windows", doc, "-", "--dir", dir)
 	if err == nil {
@@ -81,5 +88,15 @@ func TestImportWindowsAsksForValues(t *testing.T) {
 func TestImportPartialValues(t *testing.T) {
 	if _, err := exec("linux", doc, "-", "--dir", t.TempDir(), "--address", "192.0.2.10"); err == nil {
 		t.Fatal("partial manual values accepted")
+	}
+}
+
+func TestForgetNeedsADirectory(t *testing.T) {
+	c := newForgetCmd()
+	c.SetArgs(nil)
+	c.SetOut(&bytes.Buffer{})
+	c.SetErr(&bytes.Buffer{})
+	if err := c.Execute(); err == nil {
+		t.Fatal("ran without --dir")
 	}
 }

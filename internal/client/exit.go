@@ -157,6 +157,9 @@ type Status struct {
 	ExitChanges int64           `json:"exit_changes"`
 	// AccountRefused is the reason while the server refuses the account.
 	AccountRefused string `json:"account_refused,omitempty"`
+	// State sums the sessions up: connected, connecting, offline or refused.
+	State   string         `json:"state"`
+	Account *AccountStatus `json:"account,omitempty"`
 }
 
 func (c *Client) Status() Status {
@@ -177,5 +180,19 @@ func (c *Client) Status() Status {
 			Streams: s.active.Load(), Recov: s.Recoveries.Load(), Killed: s.StreamsKilled.Load(),
 		})
 	}
+	st.State = c.state()
+	st.Account = c.accountStatus()
 	return st
+}
+
+func (c *Client) state() string {
+	switch {
+	case c.Ready():
+		return "connected"
+	case c.accountRefused() != "":
+		return "refused"
+	case c.uplink != nil && c.uplink.offline():
+		return "offline"
+	}
+	return "connecting"
 }

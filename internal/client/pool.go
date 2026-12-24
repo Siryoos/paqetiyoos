@@ -70,6 +70,7 @@ type slot struct {
 	bye     func(tnet.Conn) // optional: tells the server that a live session ends
 	post    func(tnet.Conn) // optional: refresh after N health ticks, e.g. TCP flags
 	account *refusalState   // optional: shared by all slots of a client
+	wake    chan struct{}   // optional: ends the wait before the next dial
 
 	mu     sync.RWMutex
 	conn   tnet.Conn
@@ -261,9 +262,30 @@ func (s *slot) redial() {
 			attempt, refusals = attempt+1, 0
 		}
 		flog.Debugf("session %d redial failed (%v), retry in %v", s.id, err, wait)
-		if !sleep(ctx, wait) {
+		if !s.pause(wait) {
 			return
 		}
+	}
+}
+
+// pause is sleep, cut short by retryNow.
+func (s *slot) pause(d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+	case <-s.wake:
+	case <-s.context().Done():
+		return false
+	}
+	return true
+}
+
+// retryNow makes a slot that is waiting to dial again do so at once.
+func (s *slot) retryNow() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
 	}
 }
 

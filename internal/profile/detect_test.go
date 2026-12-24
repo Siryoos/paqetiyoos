@@ -156,8 +156,13 @@ func TestDetect(t *testing.T) {
 	if _, err := d.Detect(netip.MustParseAddr("2001:db8::1"), ""); err == nil {
 		t.Fatal("IPv6 must ask for explicit values")
 	}
-	if _, err := fakeDetector("windows").Detect(remote, ""); err == nil {
-		t.Fatal("windows must ask for explicit values")
+	w := fakeDetector("windows")
+	if _, err := w.Detect(remote, ""); err == nil {
+		t.Fatal("detected without a way to ask the system")
+	}
+	w.Native = func(s netip.Addr, want string) (Uplink, error) { return Uplink{Interface: want, Addr: s}, nil }
+	if u, err := w.Detect(remote, "Ethernet 2"); err != nil || u.Interface != "Ethernet 2" || u.Addr != remote {
+		t.Fatalf("%+v %v", u, err)
 	}
 }
 

@@ -35,6 +35,9 @@ func init() {
 	}()
 }
 
+// SetOutput redirects the log. Call it before anything is logged.
+func SetOutput(w io.Writer) { out = w }
+
 func SetLevel(l int) { lv.Store(int32(l)) }
 
 func logf(l Level, format string, args ...any) {

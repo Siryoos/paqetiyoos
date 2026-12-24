@@ -12,9 +12,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"paqet/internal/profile"
+	"paqet/internal/secretfile"
 )
 
-const windowsHelp = `paqet cannot detect the network on Windows. Pass these four values:
+const windowsHelp = `pass these four values instead:
 
   --interface    alias, at most 15 characters:  Get-NetAdapter | Select Name,InterfaceGuid
   --address      its IPv4 address:              Get-NetIPAddress -InterfaceAlias <alias> -AddressFamily IPv4
@@ -23,6 +24,7 @@ const windowsHelp = `paqet cannot detect the network on Windows. Pass these four
 
 type options struct {
 	dir, iface, addr, mac, guid string
+	store                       string
 	force                       bool
 }
 
@@ -52,6 +54,7 @@ The profile is a credential. Delete it after the import.`,
 	f.StringVar(&o.addr, "address", "", "local IP address; with --interface and --gateway-mac nothing is detected")
 	f.StringVar(&o.mac, "gateway-mac", "", "MAC address of the gateway")
 	f.StringVar(&o.guid, "guid", "", "Npcap device name (Windows only)")
+	f.StringVar(&o.store, "secret-store", "", "where the secrets are kept: file, dpapi (Windows, the default there) or keychain (macOS, needs sudo)")
 	f.BoolVar(&o.force, "force", false, "replace an existing configuration")
 	_ = c.MarkFlagRequired("dir")
 	return c
@@ -76,33 +79,60 @@ func run(stdin io.Reader, stdout, stderr io.Writer, goos string, d *profile.Dete
 		return err
 	}
 	var u profile.Uplink
+	auto := false
 	switch {
 	case o.iface != "" && o.addr != "" && o.mac != "" && (goos != "windows" || o.guid != ""):
 		u, err = profile.Manual(goos, server, o.iface, o.addr, o.mac, o.guid)
-	case goos == "windows":
-		err = errors.New(windowsHelp)
 	case o.addr != "" || o.mac != "" || o.guid != "":
 		err = errors.New("--address and --gateway-mac must be given together with --interface")
 	default:
 		u, err = d.Detect(server, o.iface)
+		auto = o.iface == ""
+		if err != nil && goos == "windows" {
+			err = fmt.Errorf("%w\n\n%s", err, windowsHelp)
+		}
 	}
 	if err != nil {
 		return err
 	}
-	path, err := profile.Install(p, u, o.dir, o.force)
+	path, err := profile.Install(p, u, o.dir, profile.Options{Force: o.force, Store: secretfile.Store(o.store), AutoDetect: auto})
 	if err != nil {
 		return err
 	}
 	if p.Expired(time.Now()) {
 		fmt.Fprintln(stderr, "warning: the profile says that the account has expired")
 	}
-	if goos == "windows" {
-		fmt.Fprintln(stderr, "warning: the secret files have the access rights of their directory; restrict it to your user")
-	}
 	fmt.Fprintf(stdout, "wrote %s\ninterface %s, address %s, gateway %s\n", path, u.Interface, u.Addr, u.RouterMAC)
+	if auto {
+		fmt.Fprintln(stdout, "the client looks these up again when the network changes")
+	}
 	fmt.Fprintf(stdout, "start: paqet run -c %q (needs raw socket privileges)\n", path)
 	if src != "-" {
 		fmt.Fprintf(stdout, "delete %q: it contains the account secret\n", src)
 	}
 	return nil
+}
+
+// ForgetCmd removes an imported configuration and its secrets.
+var ForgetCmd = newForgetCmd()
+
+func newForgetCmd() *cobra.Command {
+	var dir string
+	c := &cobra.Command{
+		Use:           "forget",
+		Short:         "Delete an imported configuration and its secrets",
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := profile.Remove(dir); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "removed the configuration in %s\n", dir)
+			return nil
+		},
+	}
+	c.Flags().StringVar(&dir, "dir", "", "directory that was given to the import")
+	_ = c.MarkFlagRequired("dir")
+	return c
 }

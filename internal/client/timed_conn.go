@@ -32,7 +32,8 @@ func (e *localError) Error() string { return e.err.Error() }
 func (e *localError) Unwrap() error { return e.err }
 
 type timedConn struct {
-	cfg *conf.Conf
+	cfg    *conf.Conf
+	uplink *uplink // nil = the configured network
 }
 
 func (tc *timedConn) createConn(ctx context.Context) (tnet.Conn, error) {
@@ -40,6 +41,11 @@ func (tc *timedConn) createConn(ctx context.Context) (tnet.Conn, error) {
 		return nil, err
 	}
 	nCfg := tc.cfg.Network
+	if tc.uplink != nil {
+		if err := tc.uplink.apply(&nCfg); err != nil { // offline: retried, not a configuration error
+			return nil, fmt.Errorf("no usable network: %w", err)
+		}
+	}
 	pc, err := socket.New(&nCfg)
 	if err != nil {
 		return nil, &localError{fmt.Errorf("failed to open the raw socket: %w", err)}
