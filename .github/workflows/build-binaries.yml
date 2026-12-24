@@ -148,9 +148,63 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Each platform is packaged and attested as soon as its own build is done, independent of the others.
+  package-linux:
+    needs: linux
+    if: ${{ !cancelled() }} # one failed architecture does not hold back the rest; the manifest names it
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/package
+        with:
+          platform: linux
+          version: ${{ inputs.version }}
+
+  package-darwin:
+    needs: darwin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/package
+        with:
+          platform: darwin
+          version: ${{ inputs.version }}
+
+  package-windows:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/package
+        with:
+          platform: windows
+          version: ${{ inputs.version }}
+
   bundle:
-    # Runs even when a platform failed, so that the evidence says exactly what is missing. The run still fails then.
-    needs: [linux, darwin, windows]
+    # "release-bundle" exists only when every intended platform is present. Otherwise the run fails and the same files are
+    # uploaded as "INCOMPLETE-bundle", whose manifest names what is missing.
+    needs: [package-linux, package-darwin, package-windows]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -158,41 +212,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: paqet-*
+          pattern: candidate-*
           path: dist
           merge-multiple: true
-      - run: .github/scripts/get-tool.sh syft
-      - name: SBOMs, manifest and checksums
+      - id: merge
         env:
-          INPUT_VERSION: ${{ inputs.version }}
+          VERSION: ${{ inputs.version }}
         run: |
-          .github/scripts/stamp.sh "$INPUT_VERSION" >> "$GITHUB_ENV"
-          cd dist
-          for a in *.tar.gz *.zip; do
-            [ -e "$a" ] || continue
-            x=$(mktemp -d); case $a in *.zip) unzip -q "$a" -d "$x" ;; *) tar -xzf "$a" -C "$x" ;; esac
-            (cd "$x" && sha256sum paqet_*) >> BINARIES.sha256
-            syft scan "dir:$x" -q --source-name "${a%%-"$INPUT_VERSION"*}" --source-version "$INPUT_VERSION" -o "spdx-json=$a.spdx.json"
-            [ "$(jq '.packages | length' "$a.spdx.json")" -gt 5 ] || { echo "SBOM of $a lists no dependencies"; exit 1; }
-          done
-          python3 - "$INPUT_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" <<'PY'
-          import json, os, sys
-          version, commit, run = sys.argv[1:]
-          expected = [f"paqet-linux-{a}-{version}.tar.gz" for a in "amd64 arm64 arm32 mips mipsle mips64 mips64le".split()] + \
-                     [f"paqet-darwin-{a}-{version}.tar.gz" for a in ("amd64", "arm64")] + [f"paqet-windows-amd64-{version}.zip"]
-          have = [e for e in expected if os.path.exists(e)]
-          json.dump({"version": version, "commit": commit, "workflow_run": run, "go": os.environ["GO_VERSION"], "libpcap": os.environ["LIBPCAP_VERSION"],
-                     "built": have, "missing": [e for e in expected if e not in have]}, open("MANIFEST.json", "w"), indent=1)
-          PY
-          sha256sum -- *.tar.gz *.zip *.spdx.json BINARIES.sha256 MANIFEST.json 2>/dev/null > SHA256SUMS || true
-          sha256sum -c SHA256SUMS
-          { echo "### Binaries $INPUT_VERSION"; echo; echo '```'; cat MANIFEST.json SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p dist
+          rc=0; .github/scripts/package.sh all "$VERSION" dist || rc=$?
+          case $rc in
+            0) echo "name=release-bundle" >> "$GITHUB_OUTPUT" ;;
+            4) echo "name=INCOMPLETE-bundle" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$rc" ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-bundle
+          name: ${{ steps.merge.outputs.name }}
           path: dist/*
           retention-days: 90
           if-no-files-found: error
+      - if: steps.merge.outputs.name != 'release-bundle'
+        run: jq -r '"incomplete, missing:", .missing[]' dist/MANIFEST.json; exit 1
