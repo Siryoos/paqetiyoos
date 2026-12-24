@@ -47,7 +47,7 @@ func TestAuthRequiredAndSuccess(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.handleStrmState(context.Background(), pipeStrm{sv}, &connState{})
+		s.handleStrm(context.Background(), pipeStrm{sv}, &connState{})
 		sv.Close()
 	}()
 	if err := (&protocol.Proto{Type: protocol.PTCPA, Addr: &tnet.Addr{Host: "203.0.113.5", Port: 80}}).Write(cl); err != nil {
@@ -67,7 +67,7 @@ func TestAuthRequiredAndSuccess(t *testing.T) {
 	cs := &connState{conn: sv}
 	go func() {
 		defer close(done)
-		s.handleStrmState(context.Background(), pipeStrm{sv}, cs)
+		s.handleStrm(context.Background(), pipeStrm{sv}, cs)
 		sv.Close()
 	}()
 	if err := (&protocol.Proto{Type: protocol.PAUTH, AccountID: "acct-1", Token: "wrong"}).Write(cl); err != nil {
@@ -86,7 +86,7 @@ func TestAuthRequiredAndSuccess(t *testing.T) {
 	cs = &connState{conn: sv}
 	go func() {
 		defer close(done)
-		s.handleStrmState(context.Background(), pipeStrm{sv}, cs)
+		s.handleStrm(context.Background(), pipeStrm{sv}, cs)
 		sv.Close()
 	}()
 	if err := (&protocol.Proto{Type: protocol.PAUTH, AccountID: "acct-1", Token: "acct-token"}).Write(cl); err != nil {
@@ -108,7 +108,7 @@ func TestAuthRequiredAndSuccess(t *testing.T) {
 	done = make(chan struct{})
 	go func() {
 		defer close(done)
-		s.handleStrmState(context.Background(), pipeStrm{sv}, cs)
+		s.handleStrm(context.Background(), pipeStrm{sv}, cs)
 		sv.Close()
 	}()
 	if err := (&protocol.Proto{Type: protocol.PEXITS}).Write(cl); err != nil {
@@ -125,26 +125,20 @@ func TestAuthRequiredAndSuccess(t *testing.T) {
 	cl.Close()
 
 	// Account stream cap.
-	mgr := s.accountsMgr()
-	sess, err := mgr.Authenticate("acct-1", "acct-token")
+	direct := &protocol.Proto{Type: protocol.PTCP}
+	rel1, err := s.admit(cs, direct)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cs = &connState{}
-	cs.setSession(sess)
-	rel1, err := s.admitStream(cs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rel2, err := s.admitStream(cs)
+	rel2, err := s.admit(cs, direct)
 	if err != nil {
 		t.Fatalf("second slot: %v", err)
 	}
-	if _, err := s.admitStream(cs); !errors.Is(err, accounts.ErrStreamLimit) {
+	if _, err := s.admit(cs, direct); !errors.Is(err, accounts.ErrStreamLimit) {
 		t.Fatalf("account stream cap: %v", err)
 	}
 	rel1()
-	rel3, err := s.admitStream(cs)
+	rel3, err := s.admit(cs, direct)
 	if err != nil {
 		t.Fatalf("slot not reused: %v", err)
 	}
@@ -171,7 +165,7 @@ func TestAuthLifecycleAckCodes(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				s.handleStrmState(context.Background(), pipeStrm{sv}, &connState{conn: sv})
+				s.handleStrm(context.Background(), pipeStrm{sv}, &connState{conn: sv})
 				sv.Close()
 			}()
 			if err := (&protocol.Proto{Type: protocol.PAUTH, AccountID: "acct-1", Token: "acct-token"}).Write(cl); err != nil {

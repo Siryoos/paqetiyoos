@@ -1,12 +1,15 @@
 // Package accounts implements server-side account authentication, lifecycle
-// checks and per-account resource isolation (sessions, streams, bandwidth,
-// exit allow-lists). It is used only when accounts.enabled is configured.
+// checks, usage accounting and per-account limits (sessions, streams,
+// bandwidth, traffic quota, exit allow-lists). Accounts come either from the
+// static accounts.list or, with accounts.state_dir, from the node control API
+// (runtime.go), in which case they and their counters are persisted (store.go).
 package accounts
 
 import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -15,58 +18,120 @@ import (
 	"time"
 
 	"paqet/internal/conf"
+	"paqet/internal/flog"
 )
 
 var (
 	ErrUnauthorized = errors.New("account authentication failed")
 	ErrDisabled     = errors.New("account disabled")
 	ErrExpired      = errors.New("account expired")
+	ErrQuota        = errors.New("account traffic quota exceeded")
 	ErrStreamLimit  = errors.New("account stream limit reached")
 	ErrSessionLimit = errors.New("account session limit reached")
 	ErrExitDenied   = errors.New("exit not allowed for account")
 )
 
+const (
+	sweepInterval = 2 * time.Second
+	flushInterval = 5 * time.Second
+)
+
+// policy is the immutable desired state of an account.
+type policy struct {
+	Spec
+	deleted bool
+	hashes  [][sha256.Size]byte
+	allowed map[string]struct{} // nil = every exit
+}
+
+// account is the live side of an account. There is exactly one per id for the
+// life of the process, also across delete and re-create, so bytes counted by a
+// stream that is still closing are never lost.
 type account struct {
-	id          string
-	hash        [32]byte
-	disabled    bool
-	expires     time.Time
-	maxStreams  int
-	maxSessions int
-	bandwidth   int // bytes per second, 0 = unlimited
-	allowed     map[string]struct{}
-	streams     atomic.Int64
-	sessions    atomic.Int64
+	id       string
+	policy   atomic.Pointer[policy]
+	bucket   bucket
+	up, down atomic.Uint64
+	streams  atomic.Int64
+
+	// Guarded by Manager.mu.
+	sessions int
+	lastSeen time.Time
+}
+
+func newAccount(id string) *account { return &account{id: id} }
+
+func (a *account) setPolicy(p *policy) {
+	a.policy.Store(p)
+	a.bucket.setRate(float64(p.BandwidthKbps) * 1000 / 8)
+}
+
+// check reports why the account may not be used at now, or nil.
+func (a *account) check(now time.Time) error {
+	p := a.policy.Load()
+	switch {
+	case p.deleted:
+		return ErrUnauthorized
+	case p.Disabled:
+		return ErrDisabled
+	case p.ExpiresAt != nil && !now.Before(*p.ExpiresAt):
+		return ErrExpired
+	case p.overQuota(a.up.Load(), a.down.Load()):
+		return ErrQuota
+	}
+	return nil
+}
+
+func (p *policy) overQuota(up, down uint64) bool {
+	return p.QuotaTotalBytes != nil && up+down >= *p.QuotaTotalBytes
+}
+
+// match returns the configured token hash equal to sum.
+func (p *policy) match(sum [sha256.Size]byte) bool {
+	ok := 0
+	for i := range p.hashes {
+		ok |= subtle.ConstantTimeCompare(sum[:], p.hashes[i][:])
+	}
+	return ok == 1
 }
 
 // Session is an authenticated transport session bound to one account. It is
-// safe for concurrent use by the stream goroutines of a single KCP connection.
+// safe for concurrent use by the stream goroutines of a single connection.
 type Session struct {
 	mgr    *Manager
 	acct   *account
-	mu     sync.Mutex
+	hash   [sha256.Size]byte // token hash it authenticated with
 	closer io.Closer
-	closed bool
-	bucket *bucket
 }
 
-// Manager owns configured accounts. All methods are safe for concurrent use.
+// Manager owns the accounts. All methods are safe for concurrent use, and the
+// read-only ones also work on a nil Manager.
 type Manager struct {
-	accounts map[string]*account
-	enabled  bool
-	require  bool
-	now      func() time.Time
+	enabled bool
+	require bool
+	now     func() time.Time
 
-	AuthOK       atomic.Int64
-	AuthFailures atomic.Int64
-	Rejected     atomic.Int64
-	LimitedBytes atomic.Int64
+	AuthOK          atomic.Int64
+	AuthFailures    atomic.Int64
+	Rejected        atomic.Int64
+	QuotaRejections atomic.Int64
+	LimitedBytes    atomic.Int64
+	UpBytes         atomic.Int64
+	DownBytes       atomic.Int64
+	FlushFailures   atomic.Int64
 
 	mu       sync.Mutex
+	accounts map[string]*account
 	sessions map[*Session]struct{}
+
+	// storeMu serialises state changes and writes, so the file always holds the
+	// newest snapshot. It is taken before mu. store is nil for static accounts.
+	storeMu sync.Mutex
+	store   *store
 }
 
-// New builds a Manager from validated configuration.
+// New builds a Manager from validated configuration. With a state directory it
+// loads and locks the persisted state; Close releases it.
 func New(cfg conf.Accounts) (*Manager, error) {
 	m := &Manager{
 		accounts: make(map[string]*account, len(cfg.List)),
@@ -80,17 +145,26 @@ func New(cfg conf.Accounts) (*Manager, error) {
 		if !c.HashSet {
 			return nil, fmt.Errorf("account %q has no token hash", c.ID)
 		}
-		a := &account{
-			id:          c.ID,
-			hash:        c.Hash,
-			disabled:    c.Disabled,
-			expires:     c.Expiry,
-			maxStreams:  c.MaxStreams,
-			maxSessions: c.MaxSessions,
-			bandwidth:   c.BandwidthKbps * 1000 / 8,
-			allowed:     c.Allowed,
+		p := &policy{
+			Spec: Spec{
+				TokenSHA256: []string{hex.EncodeToString(c.Hash[:])},
+				Disabled:    c.Disabled, MaxSessions: c.MaxSessions, MaxStreams: c.MaxStreams,
+				BandwidthKbps: c.BandwidthKbps, AllowedExits: c.AllowedExits,
+			},
+			hashes:  [][sha256.Size]byte{c.Hash},
+			allowed: c.Allowed,
 		}
+		if !c.Expiry.IsZero() {
+			p.ExpiresAt = &c.Expiry
+		}
+		a := newAccount(c.ID)
+		a.setPolicy(p)
 		m.accounts[c.ID] = a
+	}
+	if cfg.Enabled && cfg.StateDir != "" {
+		if err := m.openStore(cfg.StateDir); err != nil {
+			return nil, fmt.Errorf("accounts state: %w", err)
+		}
 	}
 	return m, nil
 }
@@ -99,14 +173,22 @@ func New(cfg conf.Accounts) (*Manager, error) {
 func (m *Manager) Enabled() bool { return m != nil && m.enabled }
 
 // Require reports whether unauthenticated proxy streams are refused.
-func (m *Manager) Require() bool { return m != nil && m.require }
+func (m *Manager) Require() bool { return m != nil && m.enabled && m.require }
 
-// Configured returns the number of configured accounts (bounded cardinality).
+// Configured returns the number of accounts that are not deleted.
 func (m *Manager) Configured() int {
 	if m == nil {
 		return 0
 	}
-	return len(m.accounts)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, a := range m.accounts {
+		if !a.policy.Load().deleted {
+			n++
+		}
+	}
+	return n
 }
 
 // ActiveSessions returns authenticated sessions currently registered.
@@ -119,281 +201,223 @@ func (m *Manager) ActiveSessions() int64 {
 	return int64(len(m.sessions))
 }
 
-// Authenticate verifies credentials and registers a session. A nil Manager or
-// disabled manager accepts credentials for forward compatibility but grants no
-// limits/identity.
-func (m *Manager) Authenticate(id, token string) (*Session, error) {
-	if m == nil || !m.enabled {
-		if m != nil {
-			m.AuthOK.Add(1)
-		}
-		return &Session{mgr: m}, nil
-	}
-	sum := sha256Sum(token)
-	a, ok := m.accounts[id]
-	if !ok {
-		m.AuthFailures.Add(1)
+// verify returns the account that id and token identify. Every failure looks
+// the same, so a caller without the token cannot learn whether an id exists.
+func (m *Manager) verify(id string, sum [sha256.Size]byte) (*account, error) {
+	a := m.accounts[id]
+	if a == nil || !a.policy.Load().match(sum) {
 		return nil, ErrUnauthorized
 	}
-	// Constant-time compare of the fixed-size digest.
-	if subtle.ConstantTimeCompare(sum[:], a.hash[:]) != 1 {
-		m.AuthFailures.Add(1)
-		return nil, ErrUnauthorized
-	}
-	if a.disabled {
-		m.AuthFailures.Add(1)
-		return nil, ErrDisabled
-	}
-	if !a.expires.IsZero() && !m.now().Before(a.expires) {
-		m.AuthFailures.Add(1)
-		return nil, ErrExpired
-	}
-	if a.maxSessions > 0 && a.sessions.Add(1) > int64(a.maxSessions) {
-		a.sessions.Add(-1)
-		m.AuthFailures.Add(1)
-		return nil, ErrSessionLimit
-	} else if a.maxSessions == 0 {
-		a.sessions.Add(1)
-	}
-	s := &Session{mgr: m, acct: a}
-	if a.bandwidth > 0 {
-		s.bucket = newBucket(a.bandwidth, m.now)
-	}
+	return a, nil
+}
+
+// Verify checks credentials without creating a session.
+func (m *Manager) Verify(id, token string) error {
 	m.mu.Lock()
-	m.sessions[s] = struct{}{}
-	m.mu.Unlock()
-	m.AuthOK.Add(1)
-	return s, nil
-}
-
-// AccountID returns the authenticated account id ("anonymous" if unauthenticated).
-func (s *Session) AccountID() string {
-	if s == nil || s.acct == nil {
-		return "anonymous"
-	}
-	return s.acct.id
-}
-
-// Authenticated reports whether the session carries a configured account.
-func (s *Session) Authenticated() bool { return s != nil && s.acct != nil }
-
-// ExitAllowed reports whether the account may use exit tag. Unauthenticated or
-// unrestricted accounts allow everything.
-func (s *Session) ExitAllowed(tag string) bool {
-	if s == nil || s.acct == nil || s.acct.allowed == nil {
-		return true
-	}
-	_, ok := s.acct.allowed[tag]
-	return ok
-}
-
-// AllowedExits returns the configured allow-list (nil = all allowed).
-func (s *Session) AllowedExits() map[string]struct{} {
-	if s == nil || s.acct == nil {
-		return nil
-	}
-	return s.acct.allowed
-}
-
-// CheckLive re-validates lifecycle state (expiry/disabled).
-func (m *Manager) CheckLive(s *Session) error {
-	if s == nil || s.acct == nil {
-		return nil
-	}
-	if s.acct.disabled {
-		return ErrDisabled
-	}
-	if !s.acct.expires.IsZero() && !m.now().Before(s.acct.expires) {
-		return ErrExpired
-	}
-	return nil
-}
-
-// AcquireStream reserves one concurrent stream slot for the session, also
-// enforcing the caller-provided global cap through globalAdd/release callbacks.
-// On failure it returns a status reason error and increments Rejected.
-func (m *Manager) AcquireStream(s *Session, globalCap int64, addGlobal func() int64, subGlobal func()) (func(), error) {
-	reject := func(err error) (func(), error) {
-		if m != nil {
-			m.Rejected.Add(1)
-		}
-		return nil, err
-	}
-	var acctRelease func()
-	if s != nil && s.acct != nil {
-		if err := m.CheckLive(s); err != nil {
-			return reject(err)
-		}
-		if s.acct.maxStreams > 0 {
-			if s.acct.streams.Add(1) > int64(s.acct.maxStreams) {
-				s.acct.streams.Add(-1)
-				return reject(ErrStreamLimit)
-			}
-			acctRelease = func() { s.acct.streams.Add(-1) }
-		}
-	}
-	var globalRelease func()
-	if globalCap > 0 {
-		if addGlobal() > globalCap {
-			subGlobal()
-			if acctRelease != nil {
-				acctRelease()
-			}
-			return reject(ErrStreamLimit)
-		}
-		globalRelease = subGlobal
-	}
-	return func() {
-		if globalRelease != nil {
-			globalRelease()
-		}
-		if acctRelease != nil {
-			acctRelease()
-		}
-	}, nil
-}
-
-// WaitBytes blocks until the account bandwidth bucket allows n bytes. Sessions
-// without a bandwidth limit return immediately. Context cancellation aborts.
-func (s *Session) WaitBytes(ctx context.Context, n int) error {
-	if s == nil || s.bucket == nil {
-		return nil
-	}
-	limited, err := s.bucket.wait(ctx, n)
-	if limited && s.mgr != nil {
-		s.mgr.LimitedBytes.Add(1)
-	}
+	defer m.mu.Unlock()
+	_, err := m.verify(id, sha256.Sum256([]byte(token)))
 	return err
 }
 
-// RegisterCloser associates the underlying connection so lifecycle sweeps can
-// terminate active sessions on expiry or disable.
-func (m *Manager) RegisterCloser(s *Session, c io.Closer) {
-	if m == nil || s == nil || !s.Authenticated() {
-		return
+// Authenticate verifies credentials and registers a session. closer is the
+// transport connection; it is closed when the account stops being usable.
+func (m *Manager) Authenticate(id, token string, closer io.Closer) (*Session, error) {
+	s, err := m.authenticate(id, token, closer)
+	switch {
+	case err == nil:
+		m.AuthOK.Add(1)
+	case errors.Is(err, ErrQuota):
+		m.QuotaRejections.Add(1)
+		fallthrough
+	default:
+		m.AuthFailures.Add(1)
 	}
-	s.mu.Lock()
-	s.closer = c
-	s.mu.Unlock()
+	return s, err
 }
 
-// Close releases the session registration and decrements account counters.
-func (m *Manager) Close(s *Session) {
-	if m == nil || s == nil || !s.Authenticated() {
-		return
-	}
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return
-	}
-	s.closed = true
-	s.closer = nil
-	s.mu.Unlock()
+func (m *Manager) authenticate(id, token string, closer io.Closer) (*Session, error) {
+	sum := sha256.Sum256([]byte(token))
+	// Checking and registering under one lock means a concurrent state change
+	// sees either no session or one it can close.
 	m.mu.Lock()
-	delete(m.sessions, s)
-	m.mu.Unlock()
-	if s.acct != nil {
-		s.acct.sessions.Add(-1)
+	defer m.mu.Unlock()
+	a, err := m.verify(id, sum)
+	if err != nil {
+		return nil, err
 	}
+	now := m.now()
+	if err := a.check(now); err != nil {
+		return nil, err
+	}
+	if limit := a.policy.Load().MaxSessions; limit > 0 && a.sessions >= limit {
+		return nil, ErrSessionLimit
+	}
+	a.sessions++
+	a.lastSeen = now
+	s := &Session{mgr: m, acct: a, hash: sum, closer: closer}
+	m.sessions[s] = struct{}{}
+	return s, nil
 }
 
-// Sweep closes active sessions whose account is expired or disabled. It is
-// called periodically by the server and directly in tests.
+// Release ends the session's registration and frees its slot. It does not
+// close the connection and may be called more than once.
+func (m *Manager) Release(s *Session) {
+	if m == nil || s == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.release(s)
+}
+
+func (m *Manager) release(s *Session) {
+	if _, ok := m.sessions[s]; !ok {
+		return
+	}
+	delete(m.sessions, s)
+	s.acct.sessions--
+	s.acct.lastSeen = m.now()
+}
+
+// takeInvalid unregisters and returns the sessions that their account's
+// current state no longer permits, limited to one account unless only is nil.
+// The caller holds mu and passes the result to closeSessions after unlocking.
+func (m *Manager) takeInvalid(only *account) []*Session {
+	now := m.now()
+	var out []*Session
+	for s := range m.sessions {
+		if only != nil && s.acct != only {
+			continue
+		}
+		if s.acct.check(now) != nil || !s.acct.policy.Load().match(s.hash) {
+			m.release(s)
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func closeSessions(list []*Session) {
+	var wg sync.WaitGroup
+	for _, s := range list {
+		if s.closer != nil {
+			wg.Go(func() { _ = s.closer.Close() })
+		}
+	}
+	wg.Wait()
+}
+
+// Sweep closes the sessions of accounts that have become disabled, expired or
+// over quota, and returns their number.
 func (m *Manager) Sweep() int {
 	if m == nil {
 		return 0
 	}
 	m.mu.Lock()
-	list := make([]*Session, 0, len(m.sessions))
-	for s := range m.sessions {
-		list = append(list, s)
-	}
+	list := m.takeInvalid(nil)
 	m.mu.Unlock()
-	closed := 0
-	for _, s := range list {
-		reason := m.CheckLive(s)
-		if reason == nil {
-			continue
-		}
-		s.mu.Lock()
-		c := s.closer
-		s.mu.Unlock()
-		if c != nil {
-			_ = c.Close()
-		}
-		m.Close(s)
-		closed++
-	}
-	return closed
+	closeSessions(list)
+	return len(list)
 }
 
-type bucket struct {
-	rate   float64 // bytes/sec
-	mu     sync.Mutex
-	tokens float64
-	last   time.Time
-	burst  float64
-}
-
-func newBucket(bytesPerSec int, now func() time.Time) *bucket {
-	b := &bucket{rate: float64(bytesPerSec), tokens: float64(bytesPerSec), burst: float64(bytesPerSec), last: now()}
-	if b.burst < 1500 {
-		b.burst = 1500
-		b.tokens = 1500
-	}
-	return b
-}
-
-func (b *bucket) wait(ctx context.Context, n int) (bool, error) {
-	if n <= 0 {
-		return false, nil
-	}
-	limited := false
-	remaining := n
-	for remaining > 0 {
-		charge := float64(remaining)
-		if charge > b.burst {
-			charge = b.burst
+// Run sweeps sessions and flushes usage counters until ctx is done.
+func (m *Manager) Run(ctx context.Context) {
+	sweep, flush := time.NewTicker(sweepInterval), time.NewTicker(flushInterval)
+	defer sweep.Stop()
+	defer flush.Stop()
+	for {
+		select {
+		case <-sweep.C:
+			if n := m.Sweep(); n > 0 {
+				flog.Infof("accounts: closed %d session(s) of disabled, expired or over-quota accounts", n)
+			}
+		case <-flush.C:
+			if err := m.Flush(); err != nil {
+				flog.Errorf("accounts: usage counters not saved: %v", err)
+			}
+		case <-ctx.Done():
+			return
 		}
-		for {
-			b.mu.Lock()
-			now := time.Now()
-			elapsed := now.Sub(b.last).Seconds()
-			if elapsed > 0 {
-				b.tokens += elapsed * b.rate
-				if b.tokens > b.burst {
-					b.tokens = b.burst
-				}
-				b.last = now
-			}
-			if b.tokens >= charge {
-				b.tokens -= charge
-				b.mu.Unlock()
-				break
-			}
-			need := (charge - b.tokens) / b.rate
-			b.mu.Unlock()
-			limited = true
-			if need < 0.001 {
-				need = 0.001
-			}
-			if need > 0.25 {
-				need = 0.25
-			}
-			t := time.NewTimer(time.Duration(need * float64(time.Second)))
-			select {
-			case <-t.C:
-			case <-ctx.Done():
-				t.Stop()
-				return limited, ctx.Err()
-			}
-		}
-		remaining -= int(charge)
 	}
-	return limited, nil
 }
 
-func sha256Sum(token string) [32]byte {
-	return sha256.Sum256([]byte(token))
+// AccountID returns the authenticated account id ("anonymous" if unauthenticated).
+func (s *Session) AccountID() string {
+	if s == nil {
+		return "anonymous"
+	}
+	return s.acct.id
+}
+
+// Restricted reports whether the account may use only some exits.
+func (s *Session) Restricted() bool {
+	return s != nil && s.acct.policy.Load().allowed != nil
+}
+
+// ExitAllowed reports whether the account may use exit tag. Unauthenticated or
+// unrestricted accounts allow everything.
+func (s *Session) ExitAllowed(tag string) bool {
+	if s == nil {
+		return true
+	}
+	allowed := s.acct.policy.Load().allowed
+	if allowed == nil {
+		return true
+	}
+	_, ok := allowed[tag]
+	return ok
+}
+
+// AcquireStream reserves a stream slot of the session's account. The caller
+// must call release once when the stream has ended.
+func (m *Manager) AcquireStream(s *Session) (release func(), err error) {
+	if s == nil {
+		return func() {}, nil
+	}
+	a := s.acct
+	if err := a.check(m.now()); err != nil {
+		if errors.Is(err, ErrQuota) {
+			m.QuotaRejections.Add(1)
+		}
+		m.Rejected.Add(1)
+		return nil, err
+	}
+	n := a.streams.Add(1)
+	if limit := a.policy.Load().MaxStreams; limit > 0 && n > int64(limit) {
+		a.streams.Add(-1)
+		m.Rejected.Add(1)
+		return nil, ErrStreamLimit
+	}
+	return func() { a.streams.Add(-1) }, nil
+}
+
+// CheckQuota returns ErrQuota once the account has used up its allowance.
+func (s *Session) CheckQuota() error {
+	a := s.acct
+	if a.policy.Load().overQuota(a.up.Load(), a.down.Load()) {
+		return ErrQuota
+	}
+	return nil
+}
+
+// AddUp counts payload bytes read from the client.
+func (s *Session) AddUp(n int) {
+	s.acct.up.Add(uint64(n))
+	s.mgr.UpBytes.Add(int64(n))
+}
+
+// AddDown counts payload bytes written to the client.
+func (s *Session) AddDown(n int) {
+	s.acct.down.Add(uint64(n))
+	s.mgr.DownBytes.Add(int64(n))
+}
+
+// WaitBytes blocks until the account's bandwidth limit, which all its sessions
+// share, allows n more bytes. Cancelling ctx aborts the wait.
+func (s *Session) WaitBytes(ctx context.Context, n int) error {
+	limited, err := s.acct.bucket.wait(ctx, n)
+	if limited {
+		s.mgr.LimitedBytes.Add(1)
+	}
+	return err
 }

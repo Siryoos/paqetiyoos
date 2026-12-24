@@ -85,7 +85,7 @@ transport:
     # streambuf: 2097152     # 2MB stream buffer
 
     # smuxkalive: 2       # SMUX keepalive interval (seconds)
-    # smuxktimeout: 8     # SMUX keepalive timeout (seconds)
+    # smuxktimeout: 30    # SMUX keepalive timeout (seconds, default 30; a lost peer is noticed after 1-2x)
 
 # Optional Forward Error Correction (FEC) - currently disabled
 # Use these only if you need FEC for very lossy networks:
@@ -114,6 +114,11 @@ metrics:
 # security:
 #   strict: true
 # transport:
+#   tls:                          # TLS 1.3 inside KCP; required by strict, on both roles
+#     enabled: true
+#     cert_file: "/etc/paqet/node.crt"  # self-signed is fine, clients pin the key:
+#     key_file: "/etc/paqet/node.key"   # openssl x509 -in node.crt -pubkey -noout |
+#                                       #   openssl pkey -pubin -outform der | sha256sum
 #   kcp:
 #     block: "aes-128-gcm"        # authenticated AEAD cipher
 #     key_file: "/etc/paqet/kcp.key"  # >= 32 bytes, file mode 0400
@@ -127,9 +132,25 @@ metrics:
 #       max_streams: 16           # 0 = unlimited
 #       max_sessions: 4
 #       bandwidth_kbps: 0         # per-account shared shaping (0 = off)
+#       # Empty = all. Clients without an exit setting, and all UDP, leave directly
+#       # from this host and need an exit of kind "direct" in the list.
 #       allowed_exits: ["direct"]
 #       # expires_at: "2030-01-01T00:00:00Z"
 #       # disabled: false
+# Instead of accounts.list, accounts can be managed at runtime through the node
+# API (docs/production/NODE-API.md). state_dir holds them with their usage
+# counters. A damaged state.json stops the server from starting. After restoring
+# state_dir from a backup, delete state.json: that starts a new epoch, so the
+# platform pushes all accounts again instead of trusting old counters.
+# accounts:
+#   enabled: true
+#   require: true
+#   state_dir: "/var/lib/paqet"
+# node_api:
+#   listen: "127.0.0.1:9443"      # or "unix:/run/paqet/node.sock"
+#   token_file: "/etc/paqet/node-api.token"  # >= 32 bytes, mandatory on TCP
+#   cert_file: ""                 # with key_file, mandatory off loopback
+#   key_file: ""
 # metrics:
 #   listen: "127.0.0.1:9100"      # strict profile: loopback only
 #   pprof: false

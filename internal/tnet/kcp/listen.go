@@ -3,21 +3,30 @@ package kcp
 import (
 	"fmt"
 	"net"
+	"sync"
 
 	"github.com/xtaci/kcp-go/v5"
-	"github.com/xtaci/smux"
 
 	"paqet/internal/conf"
+	"paqet/internal/flog"
 	"paqet/internal/metrics"
 	"paqet/internal/socket"
 	"paqet/internal/tnet"
 )
 
 type Listener struct {
-	PacketConn *socket.PacketConn
+	PacketConn net.PacketConn
 	cfg        *conf.KCP
 	listener   *kcp.Listener
 	guard      *replayGuard
+
+	ready      chan tnet.Conn
+	handshakes chan struct{} // semaphore, TLS only
+	done       chan struct{} // closed with err set once KCP accepts no more
+	err        error
+
+	closeOnce sync.Once
+	closing   chan struct{} // closed by Close
 }
 
 func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
@@ -26,14 +35,24 @@ func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("kcp: failed to create packetconn: %w", err)
 	}
+	return ListenOn(cfg, packetConn)
+}
 
+// ListenOn is Listen over an existing packet conn, which the Listener owns.
+func ListenOn(cfg *conf.KCP, packetConn net.PacketConn) (tnet.Listener, error) {
 	l, err := kcp.ServeConn(cfg.Block, cfg.Dshard, cfg.Pshard, packetConn)
 	if err != nil {
 		packetConn.Close()
 		return nil, fmt.Errorf("kcp: failed to serve connection: %w", err)
 	}
 
-	ln := &Listener{PacketConn: packetConn, cfg: cfg, listener: l}
+	ln := &Listener{
+		PacketConn: packetConn, cfg: cfg, listener: l,
+		ready:      make(chan tnet.Conn),
+		handshakes: make(chan struct{}, maxHandshakes),
+		done:       make(chan struct{}),
+		closing:    make(chan struct{}),
+	}
 	if cfg.ReplayGuard {
 		ln.guard = newReplayGuard(0, 0)
 		metrics.Register(metrics.Gauge{Name: "paqet_replay_rejected_sessions_total", Help: "sessions rejected because their KCP conv was already seen (replayed capture)", Value: func() float64 {
@@ -42,43 +61,88 @@ func Listen(cfg *conf.KCP, netCfg conf.Network) (tnet.Listener, error) {
 			return float64(ln.guard.Rejected)
 		}})
 	}
+	if cfg.TLS != nil {
+		registerTLSMetrics()
+	}
+	go ln.acceptLoop()
 	return ln, nil
 }
 
-func (l *Listener) Accept() (tnet.Conn, error) {
-	var conn *kcp.UDPSession
-	for {
-		c, err := l.listener.AcceptKCP()
-		if err != nil {
-			return nil, fmt.Errorf("kcp: failed to accept connection: %w", err)
-		}
-		if l.guard != nil && !l.guard.fresh(c.GetConv()) {
-			c.Close()
-			continue
-		}
-		conn = c
-		break
-	}
-	aplConf(conn, l.cfg)
-	sess, err := smux.Server(conn, smuxConf(l.cfg))
-	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("kcp: failed to create smux session: %w", err)
-	}
-	return &Conn{nil, conn, sess, autoStop(conn, l.cfg)}, nil
+var tlsMetricsOnce sync.Once
+
+func registerTLSMetrics() {
+	tlsMetricsOnce.Do(func() {
+		metrics.Register(
+			metrics.Gauge{Name: "paqet_tls_handshake_failures_total", Help: "server TLS handshakes that failed or timed out", Value: func() float64 { return float64(statHandshakeFailures.Load()) }},
+			metrics.Gauge{Name: "paqet_tls_handshake_rejected_total", Help: "connections closed because too many TLS handshakes were in progress", Value: func() float64 { return float64(statHandshakeRejected.Load()) }},
+		)
+	})
 }
 
-func (l *Listener) Close() error {
-	var err error
-	if l.listener != nil {
-		if e := l.listener.Close(); e != nil {
-			err = e
+// acceptLoop turns KCP sessions into transport connections. TLS handshakes run
+// in their own goroutines, so a slow or silent peer never delays the others.
+func (l *Listener) acceptLoop() {
+	for {
+		conn, err := l.listener.AcceptKCP()
+		if err != nil {
+			l.err = fmt.Errorf("kcp: failed to accept connection: %w", err)
+			close(l.done)
+			return
+		}
+		if l.guard != nil && !l.guard.fresh(conn.GetConv()) {
+			conn.Close()
+			continue
+		}
+		if l.cfg.TLS == nil {
+			l.deliver(conn)
+			continue
+		}
+		select {
+		case l.handshakes <- struct{}{}:
+			go func() {
+				defer func() { <-l.handshakes }()
+				l.deliver(conn)
+			}()
+		default:
+			statHandshakeRejected.Add(1)
+			conn.Close()
 		}
 	}
-	if l.PacketConn != nil {
-		if e := l.PacketConn.Close(); e != nil && err == nil {
-			err = e
+}
+
+// deliver completes the transport stack on conn and hands it to Accept.
+func (l *Listener) deliver(conn *kcp.UDPSession) {
+	c, err := newConn(conn, l.cfg, false)
+	if err != nil {
+		if l.cfg.TLS != nil {
+			statHandshakeFailures.Add(1)
 		}
+		flog.Debugf("connection from %s dropped: %v", conn.RemoteAddr(), err)
+		return
+	}
+	select {
+	case l.ready <- c:
+	case <-l.closing:
+		c.Close()
+	}
+}
+
+func (l *Listener) Accept() (tnet.Conn, error) {
+	select {
+	case c := <-l.ready:
+		return c, nil
+	case <-l.done:
+		return nil, l.err
+	}
+}
+
+// Close stops the listener and closes every connection accepted from it: they
+// all share its packet conn.
+func (l *Listener) Close() error {
+	l.closeOnce.Do(func() { close(l.closing) })
+	err := l.listener.Close()
+	if e := l.PacketConn.Close(); e != nil && err == nil {
+		err = e
 	}
 	return err
 }
@@ -87,10 +151,21 @@ func (l *Listener) Addr() net.Addr {
 	return l.listener.Addr()
 }
 
+// tcpFlagSetter is implemented by the raw socket: it crafts the TCP flags of
+// outgoing packets per client.
+type tcpFlagSetter interface {
+	SetClientTCPF(addr net.Addr, f []conf.TCPF)
+	DeleteClientTCPF(addr net.Addr)
+}
+
 func (l *Listener) SetClientTCPF(addr net.Addr, f []conf.TCPF) {
-	l.PacketConn.SetClientTCPF(addr, f)
+	if s, ok := l.PacketConn.(tcpFlagSetter); ok {
+		s.SetClientTCPF(addr, f)
+	}
 }
 
 func (l *Listener) DeleteClientTCPF(addr net.Addr) {
-	l.PacketConn.DeleteClientTCPF(addr)
+	if s, ok := l.PacketConn.(tcpFlagSetter); ok {
+		s.DeleteClientTCPF(addr)
+	}
 }

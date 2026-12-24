@@ -9,12 +9,11 @@ import (
 	"github.com/xtaci/smux"
 
 	"paqet/internal/protocol"
-	"paqet/internal/socket"
 	"paqet/internal/tnet"
 )
 
 type Conn struct {
-	PacketConn *socket.PacketConn
+	PacketConn net.PacketConn // owned by client connections only
 	UDPSession *kcp.UDPSession
 	Session    *smux.Session
 	stopAuto   func()

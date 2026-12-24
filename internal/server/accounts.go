@@ -14,32 +14,15 @@ import (
 // attributed and limited. Tokens are never logged.
 func (s *Server) handleAuth(strm tnet.Strm, p *protocol.Proto, cs *connState) {
 	mgr := s.accountsMgr()
-	if mgr == nil || !mgr.Enabled() {
-		if mgr != nil {
-			mgr.AuthOK.Add(1)
-		}
+	if !mgr.Enabled() {
+		// Lets a client that is already configured for an account connect.
 		s.ack(strm, protocol.AckOK)
 		return
 	}
-	if cs != nil {
-		if cur := cs.session(); cur != nil {
-			if cur.AccountID() == p.AccountID {
-				s.ack(strm, protocol.AckOK)
-			} else {
-				s.ack(strm, protocol.AckDenied)
-			}
-			return
-		}
-	}
-	sess, err := mgr.Authenticate(p.AccountID, p.Token)
-	if err != nil {
+	if err := cs.bind(mgr, p.AccountID, p.Token); err != nil {
 		flog.Warnf("stream %d: account authentication failed for account=%q: %v", strm.SID(), p.AccountID, err)
 		s.ack(strm, ackFor(err))
 		return
-	}
-	if cs != nil {
-		cs.setSession(sess)
-		mgr.RegisterCloser(sess, cs.closer())
 	}
 	s.ack(strm, protocol.AckOK)
 	flog.Infof("stream %d: account authenticated account=%q", strm.SID(), p.AccountID)
@@ -52,39 +35,26 @@ type exitInfo struct {
 	Kind    string `json:"kind"`
 }
 
-func exitsDoc(list []exitInfo) []byte {
-	out := struct {
-		Exits []exitInfo `json:"exits"`
-	}{Exits: list}
-	if out.Exits == nil {
-		out.Exits = []exitInfo{}
-	}
-	b, _ := json.Marshal(out)
-	return b
-}
-
-func sendExitsEmpty(strm tnet.Strm) {
-	r := protocol.Proto{Type: protocol.PEXITL, Body: exitsDoc(nil)}
-	if err := r.Write(strm); err != nil {
-		flog.Debugf("exit list: %v", err)
-	}
-}
-
-// handleExits answers PEXITS for callers without a bound connection state.
-func (s *Server) handleExits(strm tnet.Strm) {
-	s.handleExitsState(strm, nil)
-}
-
-// handleExitsState answers PEXITS, filtering by the account's allow-list.
-func (s *Server) handleExitsState(strm tnet.Strm, sess *accounts.Session) {
+// exitList returns the configured exits that sess may use (nil = all).
+func (s *Server) exitList(sess *accounts.Session) []exitInfo {
 	list := make([]exitInfo, 0, len(s.cfg.Exits))
 	for _, e := range s.cfg.Exits {
-		if sess != nil && !sess.ExitAllowed(e.Tag) {
-			continue
+		if sess.ExitAllowed(e.Tag) {
+			list = append(list, exitInfo{e.Tag, e.Label, e.Country, e.Kind})
 		}
-		list = append(list, exitInfo{e.Tag, e.Label, e.Country, e.Kind})
 	}
-	r := protocol.Proto{Type: protocol.PEXITL, Body: exitsDoc(list)}
+	return list
+}
+
+// handleExits answers PEXITS. The list is empty for a peer that still has to
+// authenticate.
+func (s *Server) handleExits(strm tnet.Strm, sess *accounts.Session) {
+	list := []exitInfo{}
+	if sess != nil || !s.accountsMgr().Require() {
+		list = s.exitList(sess)
+	}
+	body, _ := json.Marshal(map[string]any{"exits": list})
+	r := protocol.Proto{Type: protocol.PEXITL, Body: body}
 	if err := r.Write(strm); err != nil {
 		flog.Errorf("exit list: %v", err)
 	}

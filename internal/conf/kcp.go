@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"crypto/tls"
 	"fmt"
 	"os"
 	"slices"
@@ -45,6 +46,8 @@ type KCP struct {
 	Smuxkalive   time.Duration  `yaml:"-"`
 	Smuxktimeout time.Duration  `yaml:"-"`
 	Block        kcp.BlockCrypt `yaml:"-"`
+	// TLS is built from transport.tls during validation; nil = off.
+	TLS *tls.Config `yaml:"-"`
 }
 
 func (k *KCP) setDefaults(role string) {
@@ -98,7 +101,9 @@ func (k *KCP) setDefaults(role string) {
 		k.Smuxkalive_ = 2
 	}
 	if k.Smuxktimeout_ == 0 {
-		k.Smuxktimeout_ = 8
+		// On a slow, lossy link a full send window can queue for more than 10 s
+		// (1024 segments at 1 Mbit/s); 8 s used to kill such live sessions.
+		k.Smuxktimeout_ = 30
 	}
 }
 
