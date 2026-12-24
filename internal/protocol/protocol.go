@@ -40,6 +40,13 @@ const (
 	// Opt-in and wire-compatible: servers without accounts ignore it only if
 	// accounts are disabled; legacy clients never send it.
 	PAUTH PType = 0x0B
+	// PCLOSE (no body) ends an authenticated connection. The client opens a
+	// control stream for it on clean shutdown, only after a successful PAUTH,
+	// waits briefly for the PACK and then closes the connection. The server
+	// frees the account's session slot before it answers AckOK, and ends the
+	// connection's streams. Servers that do not know PCLOSE close the stream
+	// without a reply, and the client proceeds the same way.
+	PCLOSE PType = 0x0C
 )
 
 // PACK status codes.
@@ -141,7 +148,7 @@ func (p *Proto) Write(w io.Writer) error {
 	body := make([]byte, 0, 64)
 
 	switch p.Type {
-	case PPING, PPONG:
+	case PPING, PPONG, PCLOSE:
 		// no body
 
 	case PACK:
@@ -250,7 +257,7 @@ func (p *Proto) Read(r io.Reader) error {
 	}
 
 	switch p.Type {
-	case PPING, PPONG:
+	case PPING, PPONG, PCLOSE:
 		return nil
 
 	case PEXITS:
