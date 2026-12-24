@@ -370,3 +370,66 @@ tests:
       - eval_time: 30m
         alertname: PaqetAccountBandwidthLimited
         exp_alerts: []
+  - name: PaqetAccountStateFlushFailing fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_state_flush_failures_total{job="paqet-server-metrics",instance="a"}', values: '0x5 2x60'}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PaqetAccountStateFlushFailing
+        exp_alerts:
+          - exp_labels: {severity: "critical", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "account state cannot be written on a (usage since the last write would be lost in a crash)"
+              recovery: "no failed write in the last 10m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountstateflushfailing"
+  - name: PaqetAccountStateFlushFailing quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_account_state_flush_failures_total{job="paqet-server-metrics",instance="a"}', values: '0x5 2x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetAccountStateFlushFailing
+        exp_alerts: []
+  - name: PaqetTLSHandshakeFailures fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tls_handshake_failures_total{job="paqet-server-metrics",instance="a"}', values: '0+5x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTLSHandshakeFailures
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "repeated TLS handshake failures on a"
+              recovery: "20 or fewer failures in the last 10m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakefailures"
+  - name: PaqetTLSHandshakeFailures quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tls_handshake_failures_total{job="paqet-server-metrics",instance="a"}', values: '0+1x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTLSHandshakeFailures
+        exp_alerts: []
+  - name: PaqetTLSHandshakesRejected fires
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tls_handshake_rejected_total{job="paqet-server-metrics",instance="a"}', values: '0+1x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTLSHandshakesRejected
+        exp_alerts:
+          - exp_labels: {severity: "warning", owner: "platform-transport", job: "paqet-server-metrics", instance: "a"}
+            exp_annotations:
+              summary: "connections are refused on a because too many TLS handshakes are in progress"
+              recovery: "none refused in the last 10m"
+              runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakesrejected"
+  - name: PaqetTLSHandshakesRejected quiet
+    interval: 1m
+    input_series:
+      - {series: 'paqet_tls_handshake_rejected_total{job="paqet-server-metrics",instance="a"}', values: '3x60'}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: PaqetTLSHandshakesRejected
+        exp_alerts: []

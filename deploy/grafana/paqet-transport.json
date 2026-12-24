@@ -1258,6 +1258,111 @@
           }
         }
       ]
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "Account payload, all accounts (Mbit/s)",
+      "gridPos": {
+        "x": 0,
+        "y": 75,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(paqet_account_up_bytes_total{job=~\"$job\",instance=~\"$instance\"}[5m])*8/1e6",
+          "legendFormat": "up {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(paqet_account_down_bytes_total{job=~\"$job\",instance=~\"$instance\"}[5m])*8/1e6",
+          "legendFormat": "down {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "TLS handshakes failed / refused",
+      "gridPos": {
+        "x": 12,
+        "y": 75,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(paqet_tls_handshake_failures_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "failed/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(paqet_tls_handshake_rejected_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "refused/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Quota rejections / state write failures",
+      "gridPos": {
+        "x": 0,
+        "y": 82,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(paqet_account_quota_rejections_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "quota/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "rate(paqet_account_state_flush_failures_total{job=~\"$job\",instance=~\"$instance\"}[5m])",
+          "legendFormat": "write failures/s {{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          }
+        }
+      ]
     }
   ]
 }

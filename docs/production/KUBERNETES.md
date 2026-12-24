@@ -43,7 +43,9 @@ uninstall because it holds billing counters.
 There is no setting inside the chart that avoids this. Running the tunnel needs
 a decision by the owner to let this one namespace enforce `privileged`, which
 also removes the baseline protections (hostPath, hostNetwork, privileged) for
-anyone who can create pods there. It has not been requested or applied.
+anyone who can create pods there. The `baseline` label comes from this
+repository's own `namespace.yaml`, so the decision is one label. It has not been
+requested or applied.
 
 UID 0 is deliberate. Kubernetes does not set ambient capabilities: measured in
 the cluster, a UID 65532 container with one added capability had `CapEff` 0,
@@ -90,6 +92,16 @@ Synthetic, image digest `sha256:1bd32ba3...`, only pods without NET_RAW.
 | `helm upgrade`, `helm rollback` | not run: cluster policy refuses Helm release Secrets |
 | Server drain, client recovery, metrics scrape, node API, TLS, PVC | not run |
 
+All timings are for the test server, not for paqet.
+
 The pinned image's own entrypoint cannot determine the gateway MAC and always
-exits. The fix is in `deploy/docker/entrypoint.sh`; the run above mounted it. An
-image built after that fix is required before any tunnel test.
+exits: it reads the wrong column of `ip neigh` (confirmed with the image's own
+tools). The fix is in `deploy/docker/entrypoint.sh`; the run above mounted it.
+
+## Before the tunnel can be tested
+
+1. Build an image that contains the entrypoint fix, and set `image.digest`.
+2. If that image contains the TLS change, enable `transportTLS` with the pin
+   printed by `create-secrets.sh`.
+3. Owner decision on the Pod Security label.
+4. Install, then run the test Job in `tunnel` mode.

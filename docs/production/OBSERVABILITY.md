@@ -7,8 +7,8 @@
   Prometheus selects on. Without the right label the objects are ignored
   silently. On a shared Prometheus, agree on alert routing before labelling the rules.
 
-Metrics carry no account ids, addresses or tokens; the only custom label is the
-session number. Neither the dashboard nor the rules may add such labels.
+Metrics carry no account ids, addresses or tokens; the only custom labels are
+the session number and the node API outcome. Neither the dashboard nor the rules may add such labels.
 
 ## Checks
 
@@ -19,9 +19,11 @@ python3 deploy/prometheus/check-metrics.py                    # only exported me
 ```
 
 The rules and dashboard have not been loaded into a live Prometheus or Grafana.
-Alerts and panels for traffic quota, node API and TLS handshakes
-(`paqet_tls_handshake_failures_total`, `paqet_tls_handshake_rejected_total` on
-`dev/core`) will be added when that code is merged.
+CI does not run the last two commands yet.
+
+The account state, quota, traffic and TLS handshake series exist only on
+`dev/core`. Their alerts and panels are included and stay empty until that code
+is merged and deployed.
 
 ## Runbook
 
@@ -162,3 +164,27 @@ Info, after 5m. Account bandwidth shaping is delaying traffic on an instance.
 Shaping works as configured. Informational; relevant only if a customer reports slowness.
 
 Clears when: 100 or fewer delays in the last 15m.
+
+### PaqetAccountStateFlushFailing
+
+Critical, after 1m. Account state cannot be written on an instance (usage since the last write would be lost in a crash).
+
+Check free space and permissions of `/var/lib/paqet`. Do not restart the process first: the unwritten counters exist only in memory.
+
+Clears when: no failed write in the last 10m.
+
+### PaqetTLSHandshakeFailures
+
+Warning, after 5m. Repeated TLS handshake failures on an instance.
+
+Usually clients with an outdated server pin after a key rotation, or clients without TLS. Compare the certificate's SPKI hash with the issued profiles.
+
+Clears when: 20 or fewer failures in the last 10m.
+
+### PaqetTLSHandshakesRejected
+
+Warning, after 5m. Connections are refused on an instance because too many TLS handshakes are in progress.
+
+A reconnect storm after a restart clears alone. If it lasts, someone holding the node's KCP key is flooding it.
+
+Clears when: none refused in the last 10m.

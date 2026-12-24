@@ -140,3 +140,27 @@ groups:
           summary: "account bandwidth shaping is delaying traffic on {{ $labels.instance }}"
           recovery: "100 or fewer delays in the last 15m"
           runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountbandwidthlimited"
+      - alert: PaqetAccountStateFlushFailing
+        expr: increase(paqet_account_state_flush_failures_total[10m]) > 0
+        for: 1m
+        labels: {severity: critical, owner: platform-transport}
+        annotations:
+          summary: "account state cannot be written on {{ $labels.instance }} (usage since the last write would be lost in a crash)"
+          recovery: "no failed write in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqetaccountstateflushfailing"
+      - alert: PaqetTLSHandshakeFailures
+        expr: increase(paqet_tls_handshake_failures_total[10m]) > 20
+        for: 5m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "repeated TLS handshake failures on {{ $labels.instance }}"
+          recovery: "20 or fewer failures in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakefailures"
+      - alert: PaqetTLSHandshakesRejected
+        expr: increase(paqet_tls_handshake_rejected_total[10m]) > 0
+        for: 5m
+        labels: {severity: warning, owner: platform-transport}
+        annotations:
+          summary: "connections are refused on {{ $labels.instance }} because too many TLS handshakes are in progress"
+          recovery: "none refused in the last 10m"
+          runbook_url: "https://github.com/Siryoos/paqetiyoos/blob/master/docs/production/OBSERVABILITY.md#paqettlshandshakesrejected"
