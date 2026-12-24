@@ -45,7 +45,7 @@
 - macOS `pf` kill switch cannot enforce per-app exceptions for root-owned processes beyond the dedicated `_paqetiyoos` group; unrelated root processes are not exempt.
 - The 72-hour soak was early terminated by the owner at 9.04 h; this is **not** a 72-hour validation.
 - Raya (business-critical production) is not migrated without separate authorization.
-- The far-side host at 37.32.39.110 presented a changed SSH host key; host-key verification is not bypassed.
+- The far-side host presented a changed SSH host key; host-key verification is not bypassed.
 
 ## v1.0.0-alpha.21 (previous)
 - KCP over raw TCP transport, smux multiplexing, SOCKS5 outbound.
