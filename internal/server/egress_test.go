@@ -137,10 +137,15 @@ func TestTCPXViaSocksExit(t *testing.T) {
 	}
 }
 
+// status returns the ack for p after the stream handler has finished.
 func status(t *testing.T, s *Server, p protocol.Proto) byte {
 	cl, sv := net.Pipe()
-	defer cl.Close()
-	go s.handleProxy(context.Background(), pipeStrm{sv}, &p, &connState{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.handleProxy(context.Background(), pipeStrm{sv}, &p, &connState{})
+	}()
+	defer func() { cl.Close(); <-done }()
 	var a protocol.Proto
 	cl.SetReadDeadline(time.Now().Add(3 * time.Second))
 	if err := a.Read(cl); err != nil {
@@ -168,8 +173,7 @@ func TestTCPXRejections(t *testing.T) {
 	}
 	// stream cap
 	s.cfg.Egress.MaxStreams = 1
-	streamsOpen.Store(1)
-	defer streamsOpen.Store(0)
+	s.streamsOpen.Store(1)
 	if got := status(t, s, mk("gb2", "example.com")); got != protocol.AckBusy {
 		t.Errorf("cap: %d", got)
 	}

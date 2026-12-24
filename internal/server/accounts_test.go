@@ -39,8 +39,6 @@ func authConf(maxStreams int) *conf.Conf {
 func TestAuthRequiredAndSuccess(t *testing.T) {
 	c := authConf(2)
 	s := &Server{cfg: c}
-	streamsOpen.Store(0)
-	defer streamsOpen.Store(0)
 
 	// Unauthenticated PTCPA must be refused with AckUnauthorized.
 	cl, sv := net.Pipe()

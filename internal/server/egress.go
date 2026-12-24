@@ -28,9 +28,6 @@ var (
 
 var statStreamsExit atomic.Int64
 
-// streamsOpen counts the open proxy streams of all protocol types.
-var streamsOpen atomic.Int64
-
 // denied reports whether ip must never be dialled on behalf of a client.
 func (s *Server) denied(ip netip.Addr) bool {
 	ip = ip.Unmap()

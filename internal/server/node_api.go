@@ -228,7 +228,7 @@ func (s *Server) apiInfo(w http.ResponseWriter, _ *http.Request) {
 	}{
 		1, instance, epoch, s.Version, s.startedAt.UTC().Truncate(time.Second), s.Ready(), s.exitList(nil),
 		capacity{MaxStreams: s.cfg.Egress.MaxStreams},
-		load{mgr.Configured(), mgr.ActiveSessions(), streamsOpen.Load()},
+		load{mgr.Configured(), mgr.ActiveSessions(), s.streamsOpen.Load()},
 	})
 }
 
