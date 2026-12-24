@@ -83,7 +83,9 @@ jobs:
           while IFS= read -r l; do export "${l?}"; done < env.txt
           go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= $LDFLAGS_X" -o paqet_windows_amd64.exe ./cmd
           .github/scripts/pack.sh paqet_windows_amd64.exe dist/paqet.zip
-          mkdir app && cd app && unzip -q ../dist/paqet.zip && ls -l
+          mkdir app
+          python -m zipfile -e ../dist/paqet.zip app
+          ls -l app
       - name: Test stand-in for the packet driver
         run: |
           gcc -shared -O2 -Wall -o wpcap.dll .github/scripts/client_e2e/wpcap_stub.c -lws2_32

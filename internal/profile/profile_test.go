@@ -133,7 +133,7 @@ func FuzzParse(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if _, err := render(p, testUplink(), "/x"); err != nil {
+		if _, err := render(p, testUplink(), "/x", true); err != nil {
 			t.Fatalf("accepted profile cannot be rendered: %v", err)
 		}
 	})

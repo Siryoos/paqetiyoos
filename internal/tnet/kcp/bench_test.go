@@ -342,8 +342,8 @@ func TestPerfGate(t *testing.T) {
 		upload bool
 		min    float64
 	}{{"up", true, 1.5}, {"down", false, 0.95}} {
-		old := run(512, 128, dir.upload)  // previous release defaults
-		now := run(1024, 512, dir.upload) // current defaults (internal/conf/kcp.go)
+		old := run(512, 128, dir.upload)   // previous release defaults
+		now := run(1024, 1024, dir.upload) // current defaults (internal/conf/kcp.go)
 		t.Logf("PERFGATE dir=%s old=%.1f Mbps new=%.1f Mbps ratio=%.2f (min %.2f)", dir.name, old, now, now/old, dir.min)
 		if now/old < dir.min {
 			t.Errorf("%s regression: new defaults %.1f Mbps vs old %.1f (need >= %.2fx)", dir.name, now, old, dir.min)
