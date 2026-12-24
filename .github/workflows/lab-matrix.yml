@@ -1,7 +1,7 @@
 name: Lab matrix
 # Compares the tree under test with the previous known-good build and with master, interleaved on the same runner.
 # Shared-runner numbers are comparative only. workflow_dispatch works once this file is on the default branch;
-# until then put "[matrix full]" or "[matrix slow]" in the head commit message of a push to run the larger sets.
+# until then put "[matrix full]", "[matrix slow]" or "[matrix window]" in the head commit message of a push to run the larger sets.
 on:
   workflow_dispatch:
     inputs:
