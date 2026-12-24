@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/xtaci/kcp-go/v5"
-	"github.com/xtaci/smux"
-
+	"paqet/internal/conf"
 	"paqet/internal/lab"
 	"paqet/internal/profile"
 	"paqet/internal/protocol"
@@ -27,55 +25,41 @@ type linkCfg struct {
 	timeout time.Duration // smux keepalive timeout
 }
 
-// tune mirrors aplConf/smuxConf of internal/tnet/kcp for mode "fast".
-func (l linkCfg) tune(s *kcp.UDPSession) *smux.Config {
-	s.SetNoDelay(0, 30, 2, 1)
-	s.SetWindowSize(l.wnd, l.wnd)
-	s.SetMtu(1350)
-	s.SetWriteDelay(true)
-	s.SetACKNoDelay(false)
-	s.SetStreamMode(true)
-	c := smux.DefaultConfig()
-	c.Version, c.MaxFrameSize = 2, 65535
-	c.MaxReceiveBuffer, c.MaxStreamBuffer = 4<<20, 2<<20
-	c.KeepAliveInterval, c.KeepAliveTimeout = 2*time.Second, l.timeout
-	return c
+// kcp is the default transport configuration with l applied.
+func (l linkCfg) kcp() *conf.KCP {
+	return &conf.KCP{Mode: "fast", MTU: 1350, Sndwnd: l.wnd, Rcvwnd: l.wnd, Smuxbuf: 4 << 20, Streambuf: 2 << 20,
+		Smuxkalive: 2 * time.Second, Smuxktimeout: l.timeout}
 }
 
 type slowNet struct {
 	cfg  linkCfg
-	addr string
+	addr *net.UDPAddr
 	seed int64
 	n    atomic.Int64
-	l    *kcp.Listener
 }
 
-// newSlowNet runs a minimal paqet server behind the emulated bottleneck. A
-// PTCP stream is answered with an endless download.
+// newSlowNet runs a minimal paqet server on the real transport behind the
+// emulated bottleneck. A PTCP stream is answered with an endless download.
 func newSlowNet(t *testing.T, cfg linkCfg, seed int64) *slowNet {
 	raw, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := kcp.ServeConn(nil, 0, 0, lab.Wrap(raw, slowLink, seed))
+	l, err := tk.ListenOn(cfg.kcp(), lab.Wrap(raw, slowLink, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { l.Close(); raw.Close() })
+	t.Cleanup(func() { l.Close() })
 	go func() {
 		for {
-			u, err := l.AcceptKCP()
-			if err != nil {
-				return
-			}
-			sess, err := smux.Server(u, cfg.tune(u))
+			c, err := l.Accept()
 			if err != nil {
 				return
 			}
 			go func() {
-				defer sess.Close()
+				defer c.Close()
 				for {
-					st, err := sess.AcceptStream()
+					st, err := c.AcceptStrm()
 					if err != nil {
 						return
 					}
@@ -84,10 +68,10 @@ func newSlowNet(t *testing.T, cfg linkCfg, seed int64) *slowNet {
 			}()
 		}
 	}()
-	return &slowNet{cfg: cfg, addr: raw.LocalAddr().String(), seed: seed, l: l}
+	return &slowNet{cfg: cfg, addr: raw.LocalAddr().(*net.UDPAddr), seed: seed}
 }
 
-func serveSlow(st *smux.Stream) {
+func serveSlow(st tnet.Strm) {
 	defer st.Close()
 	var p protocol.Proto
 	if p.Read(st) != nil {
@@ -113,16 +97,12 @@ func (n *slowNet) dial(t *testing.T) tnet.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u, err := kcp.NewConn(n.addr, nil, 0, 0, lab.Wrap(raw, slowLink, n.seed*100+n.n.Add(1)))
+	c, err := tk.DialOn(n.addr, n.cfg.kcp(), lab.Wrap(raw, slowLink, n.seed*100+n.n.Add(1)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := smux.Client(u, n.cfg.tune(u))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sess.Close(); u.Close(); raw.Close() })
-	return &tk.Conn{UDPSession: u, Session: sess}
+	t.Cleanup(func() { c.Close() })
+	return c
 }
 
 type download struct {
