@@ -29,24 +29,24 @@ func udpAddr(c net.PacketConn) *net.UDPAddr { return c.LocalAddr().(*net.UDPAddr
 // slowPair connects a client and a server over slowLink.
 func slowPair(t *testing.T, seed int64) (cli, srv *Conn, l tnet.Listener) {
 	t.Helper()
-	return slowPairCfg(t, seed, slowCfg(), slowCfg())
+	return slowPairCfg(t, seed, slowLink, slowCfg(), slowCfg())
 }
 
-func slowPairCfg(t *testing.T, seed int64, scfg, ccfg *conf.KCP) (cli, srv *Conn, l tnet.Listener) {
+func slowPairCfg(t *testing.T, seed int64, link lab.Profile, scfg, ccfg *conf.KCP) (cli, srv *Conn, l tnet.Listener) {
 	t.Helper()
 	pc := udpSocket(t)
-	l, err := ListenOn(scfg, lab.Wrap(pc, slowLink, seed))
+	l, err := ListenOn(scfg, lab.Wrap(pc, link, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	return slowDial(t, udpAddr(pc), ccfg, seed+100), acceptOne(t, l), l
+	return slowDial(t, udpAddr(pc), link, ccfg, seed+100), acceptOne(t, l), l
 }
 
 // slowDial also opens a stream, so that the server gets to see the session.
-func slowDial(t *testing.T, addr *net.UDPAddr, cfg *conf.KCP, seed int64) *Conn {
+func slowDial(t *testing.T, addr *net.UDPAddr, link lab.Profile, cfg *conf.KCP, seed int64) *Conn {
 	t.Helper()
-	c, err := DialOn(addr, cfg, lab.Wrap(udpSocket(t), slowLink, seed))
+	c, err := DialOn(addr, cfg, lab.Wrap(udpSocket(t), link, seed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestNewConnectionSurvivesBacklog(t *testing.T) {
 	old.Close()
 
 	start := time.Now()
-	c := slowDial(t, addr.(*net.UDPAddr), slowCfg(), 8)
+	c := slowDial(t, addr.(*net.UDPAddr), slowLink, slowCfg(), 8)
 	go echoServer(l)
 	st, err := c.OpenStrm()
 	if err != nil {

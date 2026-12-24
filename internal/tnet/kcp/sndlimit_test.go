@@ -56,13 +56,13 @@ type slowResult struct {
 
 // runSlowLink saturates sessions over slowLink for a minute, in both directions
 // and with several seeds, and sends a small request every second.
-func runSlowLink(t *testing.T, what string, scfg, ccfg *conf.KCP, seeds int64) []slowResult {
+func runSlowLink(t *testing.T, what string, link lab.Profile, scfg, ccfg *conf.KCP, seeds int64) []slowResult {
 	const run = 60 * time.Second
 	var wg sync.WaitGroup
 	results := make([]slowResult, 2*seeds)
 	for i := range results {
 		seed, download := int64(i/2), i%2 == 0
-		cli, srv, _ := slowPairCfg(t, 10*seed+2, scfg, ccfg)
+		cli, srv, _ := slowPairCfg(t, 10*seed+2, link, scfg, ccfg)
 		from, to := cli, srv
 		if download {
 			from, to = srv, cli
@@ -108,7 +108,7 @@ func runSlowLink(t *testing.T, what string, scfg, ccfg *conf.KCP, seeds int64) [
 // through a saturated session, in both directions.
 func TestAdaptiveWindowBoundsQueue(t *testing.T) {
 	t.Parallel()
-	for _, r := range runSlowLink(t, "adaptive", adaptive(slowCfg()), adaptive(slowCfg()), 4) {
+	for _, r := range runSlowLink(t, "adaptive", slowLink, adaptive(slowCfg()), adaptive(slowCfg()), 4) {
 		if r.died || r.failed > 0 || r.stall > 8*time.Second || r.kbit < 300 {
 			t.Errorf("queue not bounded: %+v", r)
 		}
@@ -122,11 +122,15 @@ func TestPerfGateSlowLink(t *testing.T) {
 	if os.Getenv("PAQET_PERF_GATE") == "" {
 		t.Skip("set PAQET_PERF_GATE=1")
 	}
-	runSlowLink(t, "default windows", slowCfg(), slowCfg(), 4)
+	runSlowLink(t, "default windows", slowLink, slowCfg(), slowCfg(), 4)
 	old := slowCfg()
 	old.Rcvwnd, old.Sndwnd = 512, 128
-	runSlowLink(t, "old client windows", slowCfg(), old, 4)
-	runSlowLink(t, "adaptive", adaptive(slowCfg()), adaptive(slowCfg()), 4)
+	runSlowLink(t, "old client windows", slowLink, slowCfg(), old, 4)
+	runSlowLink(t, "adaptive", slowLink, adaptive(slowCfg()), adaptive(slowCfg()), 4)
+	shallow := slowLink
+	shallow.Queue = int(slowLink.Rate) / 5 // 200 ms
+	runSlowLink(t, "200 ms buffer, default windows", shallow, slowCfg(), slowCfg(), 4)
+	runSlowLink(t, "200 ms buffer, adaptive", shallow, adaptive(slowCfg()), adaptive(slowCfg()), 4)
 }
 
 // probe sends a small request over c and waits for the echo.
