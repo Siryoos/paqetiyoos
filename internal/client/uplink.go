@@ -88,7 +88,9 @@ func (u *uplink) moved(now profile.Uplink) bool {
 // network closes nothing: if it comes back unchanged the sessions go on.
 func (c *Client) watchUplink() {
 	last := wallNow()
-	offline, pending := false, ""
+	// Start may have failed its first dial while the host was offline and the
+	// network may return before the first tick; that is still a recovery.
+	offline, pending := c.uplink != nil && c.uplink.offline(), ""
 	for sleep(c.root, uplinkInterval) {
 		now := wallNow()
 		if gap := now.Sub(last); gap > uplinkInterval+wakeGap {
