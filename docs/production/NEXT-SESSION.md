@@ -27,9 +27,12 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
 ## Active remote jobs
 
 - Release candidate `v1.3.0-rc.2`: run 51548772580 (workflow_dispatch on `dev/rc-1.3.0-rc.2`).
-  Earlier runs failed because the hosted macOS job was cancelled/queued too long; Linux and
-  Windows artifacts built and were attested.
-- Lab matrix for `ffdac1d`: run 51547195923 (comparison only, no gate for this branch).
+  Linux (7 arches) and Windows artifacts built and were attested for commit `ffdac1d`;
+  `SHA256SUMS-linux` verified locally, MANIFEST has no missing entry for those platforms.
+  The hosted macOS job (`build / darwin`) is still queued; the bundle step waits on it.
+  No tag or GitHub release was created.
+- Lab matrix for `ffdac1d`: run 51547195923, success (smoke set, 15m46s).
+- Lab matrix reference (earlier commit `9bc3565`): run 51543732725, success.
 - vpn-platform pipeline 3242665102 on `feat/paqet-provider`: all jobs pending, runner 61370687 offline.
 
 ## Completed tests (evidence)
