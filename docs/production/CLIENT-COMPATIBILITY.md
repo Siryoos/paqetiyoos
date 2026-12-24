@@ -13,7 +13,7 @@ What the client supports, and how each claim was checked. Evidence levels:
 
 | Capability | Linux | macOS | Windows | Android | iOS |
 |---|---|---|---|---|---|
-| Transport over a raw socket | manual (lab, `docs/UPGRADE-REPORT.md`), without account and TLS | manual (one canary connection, `docs/MACOS.md`), without account and TLS | not tested | none | none |
+| Transport over a raw socket | manual (lab, `docs/UPGRADE-REPORT.md`), without account and TLS | manual (one canary connection, `docs/MACOS.md`), without account and TLS | not tested at runtime; cross-compiles and passes `go vet` in CI (windows job) | none | none |
 | Account and pinned TLS, client side | emulated | same code, not tested there | same code, not tested there | none | none |
 | `paqet import`: parsing, rendering, files | unit | same code, not tested there | not tested; file modes do not apply | none | none |
 | `paqet import`: network detection | unit (fixture text) | unit (fixture text), not tested on a Mac | none: values are passed as flags | none | none |
@@ -130,3 +130,9 @@ behind data still queued for the old session.
   Only a path that delivers packets but no data in order waits for the 30 s limit.
   Test: `TestSilentPathIsReplacedWhileBusy`.
 - On links this slow, `rcvwnd`/`sndwnd` of 128 on both sides also shortens the stalls.
+- The opt-in adaptive send window (`adaptive_sndwnd`, off by default) was tested on the
+  emulated deep-buffer link (400 ms RTT, 5% loss, 1 Mbit/s, full queue). In CI run
+  51545688442 the upload direction still produced delivery stalls up to 10.5 s and slowest
+  requests up to 29 s, with 529-647 kbit/s goodput. It does not reliably bound the queue;
+  do not enable it on deep-buffer links. The 30 s keepalive keeps those sessions alive.
+  `TestAdaptiveWindowBoundsQueue` records these samples as evidence instead of gating CI.

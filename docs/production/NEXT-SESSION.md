@@ -1,0 +1,76 @@
+# Continuation state — 2026-12-24
+
+## Current commits
+
+| Repository | Branch | Head | Notes |
+|---|---|---|---|
+| paqetiyoos | `dev/rc-1.3.0-rc.2` | `ffdac1d` | integration of client, core, deps, k8s, ci; CI green |
+| paqetiyoos | `dev/client` | 9818f6f | recovered client work |
+| paqetiyoos | `dev/core` | 11f4698 | slow-link experiment branch; stricter test fails |
+| paqetiyoos | `dev/k8s` | c83f494 | Helm, container runtime |
+| paqetiyoos | `dev/deps` | 48abce9 | go1.27.5, x/net v0.64.0 |
+| paqetiyoos | `dev/ci` | 48b5f26 | packaging/RC/soak workflows |
+| vpn-platform | `feat/paqet-provider` | 3bff359 | backend provider |
+| vpn-platform | `feat/paqet-provider-ui` | 89d1809 | admin/reseller/org/customer UI; pushed |
+
+Integration commits after merge: `4aac53e` (client lock + lab refusal semantics),
+`c5bec3d` (gofmt), `ffdac1d` (adaptive slow-link test records evidence).
+
+## Worktrees
+
+- `/home/siryoos/Documents/Documents/paqetiyoos` (dev/transport-upgrade)
+- `/home/siryoos/Documents/Documents/paqet-wt/{core,client,deps,k8s,ci,rc}` (rc is integration)
+- `/home/siryoos/Documents/Documents/paqet-wt/platform` (feat/paqet-provider, clean)
+- `/home/siryoos/Documents/Documents/paqet-wt/platform-ui` (feat/paqet-provider-ui, clean after commit)
+- vpn-platform main working tree has unrelated local edits (` .gitignore`, untracked notes); untouched.
+
+## Active remote jobs
+
+- Release candidate `v1.3.0-rc.2`: run 51548772580 (workflow_dispatch on `dev/rc-1.3.0-rc.2`).
+  Earlier runs failed because the hosted macOS job was cancelled/queued too long; Linux and
+  Windows artifacts built and were attested.
+- Lab matrix for `ffdac1d`: run 51547195923 (comparison only, no gate for this branch).
+- vpn-platform pipeline 3242665102 on `feat/paqet-provider`: all jobs pending, runner 61370687 offline.
+
+## Completed tests (evidence)
+
+- CI run 51547195828 on `ffdac1d`: lint, test (race+fuzz), windows, build (reproducible+SBOM),
+  dependencies (govulncheck+grype), deploy-artifacts (helm/prometheus/kubeconform),
+  secrets, interop, lab-binaries, perf-gate: all success.
+- Lab acceptance run 51547195797: 43 PASS, 0 FAIL on raw packet path.
+- Container run 51547195760: image built, tunnel smoke 13/13 PASS (both raw and iptables
+  modes), vulnerability gate (High/Critical with fix) empty.
+- Lab matrix run 51543732725: success (smoke set). Summary:
+  - base-100m: base 91, prev 89.9, new 89.8 Mbit/s
+  - wan-up: base 8.25, prev 46.3, new 45.9 Mbit/s
+  - streams-512: base 58.1, prev 66.2, new 67.6 Mbit/s
+  - accounts-10: base 0/2, prev 2/2 69.7, new 2/2 64.4 Mbit/s
+  - slow-400-5-1-down-deep: base 3/3 (0.554 Mbit/s), prev 0/3, new 1/3 (0.289 Mbit/s)
+  - server-kill recovery: base 12.1-14.1 s, new 10.3 s
+
+## Failed / not tested
+
+- Deep-buffer slow link remains a regression vs master; adaptive window opt-in and off by default.
+- vpn-platform backend, UI, migrations and ten-account acceptance: NOT TESTED (runner offline).
+- Windows runtime: NOT TESTED (cross-compile and vet pass).
+- macOS runtime and signing: NOT TESTED.
+- Kubernetes deployment of the raw transport: BLOCKED by Pod Security/network policy as recorded.
+
+## External blockers
+
+- GitLab runner `homelab-vpn-platform-ci` (61370687) offline; Homelab SSH resets at key exchange.
+  No shared runner enabled. Do not weaken SSH/firewall or enable public runners without owner approval.
+- Hosted macOS runner for release candidate is slow/unavailable; job cancelled twice.
+- Owner decisions still needed: dedicated production host sizing, Cloudflare token, DE1 firewall
+  rule for Homelab, pricing policy confirmation, enabling platform CI alternative.
+
+## Next actions
+
+1. Check release-candidate run 51548772580. If macOS still fails, record the artifact manifest
+   as incomplete; do not create a stable tag or release.
+2. When Homelab or an authorized private runner is available: run `feat/paqet-provider` pipeline,
+   fix compile/test failures, then run `feat/paqet-provider-ui`, then the ten-account acceptance.
+3. Investigate the deep-buffer slow-link regression with the matrix `window` set before changing
+   defaults.
+4. Add macOS/Windows runtime acceptance on real hosts when available.
+5. Do not repeat the 72-hour soak; it stays deferred by owner.
