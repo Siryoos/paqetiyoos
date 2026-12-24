@@ -14,12 +14,17 @@ import (
 	"paqet/internal/conf"
 )
 
-// handshakeTimeout bounds one TLS handshake on both roles.
-var handshakeTimeout = 10 * time.Second
+// handshakeTimeout bounds one TLS handshake on both roles. It allows for the
+// backlog of a slow link, which can delay a new session by more than 10 s.
+var handshakeTimeout = 30 * time.Second
 
 // maxHandshakes bounds the TLS handshakes a listener runs at the same time.
 // Connections over the limit are closed; the peer retries.
-const maxHandshakes = 128
+//
+// A slot can be held for the full handshakeTimeout by a silent peer, and also by
+// the leftover traffic of a session from before a server restart, so the limit
+// leaves room for those. One waiting session costs well under 200 KB.
+const maxHandshakes = 1024
 
 var statHandshakeFailures, statHandshakeRejected atomic.Int64
 

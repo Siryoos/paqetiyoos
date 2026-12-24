@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"net"
+	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,24 +21,34 @@ import (
 	"paqet/internal/tnet/kcp"
 )
 
+// Server accepts transport connections and proxies their streams.
 type Server struct {
-	cfg      *conf.Conf
-	listener tnet.Listener
-	ready    atomic.Bool
-	closing  atomic.Bool
+	// Version is reported by the node API.
+	Version string
+
+	cfg       *conf.Conf
+	listener  tnet.Listener
+	ready     atomic.Bool
+	startedAt time.Time
 
 	acctOnce sync.Once
 	acctMgr  *accounts.Manager
 	acctErr  error
 
 	metricsOnce sync.Once
-	mu          sync.Mutex
-	active      map[tnet.Conn]struct{}
-	wg          sync.WaitGroup
+	unauthConns atomic.Int64
+	nodeAPI     *http.Server
+	stop        context.CancelFunc // ends all streams and background work
+	background  sync.WaitGroup
+
+	mu      sync.Mutex
+	closing bool
+	conns   map[*connState]struct{}
+	wg      sync.WaitGroup // one per entry of conns
 }
 
 func New(cfg *conf.Conf) (*Server, error) {
-	s := &Server{cfg: cfg, active: make(map[tnet.Conn]struct{})}
+	s := &Server{cfg: cfg}
 	if err := s.initAccounts(); err != nil {
 		return nil, err
 	}
@@ -62,6 +76,8 @@ func (s *Server) accountsMgr() *accounts.Manager {
 // Ready reports whether the listener has started and shutdown has not begun.
 func (s *Server) Ready() bool { return s != nil && s.ready.Load() }
 
+// Start begins serving. Cancelling ctx only starts draining, see Shutdown: no
+// new connections and streams are accepted, but open streams continue.
 func (s *Server) Start(ctx context.Context) error {
 	if err := s.initAccounts(); err != nil {
 		return fmt.Errorf("accounts: %w", err)
@@ -70,105 +86,62 @@ func (s *Server) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("could not start KCP listener: %w", err)
 	}
-	s.listener = listener
-	s.mu.Lock()
-	if s.active == nil {
-		s.active = make(map[tnet.Conn]struct{})
+	s.startedAt = time.Now()
+	if err := s.startNodeAPI(); err != nil {
+		listener.Close()
+		return fmt.Errorf("could not start node API: %w", err)
 	}
-	s.mu.Unlock()
 	registerStats()
 	s.registerServerMetrics()
-	s.ready.Store(true)
+	s.serve(ctx, listener)
 	flog.Infof("server listening for packets on :%d", s.cfg.Listen.Addr.Port)
-
-	go s.listen(ctx, listener)
-	if s.accountsMgr().Enabled() {
-		go s.sweepAccounts(ctx)
-	}
-	context.AfterFunc(ctx, func() {
-		s.ready.Store(false)
-		listener.Close()
-	})
-
 	return nil
 }
 
-func (s *Server) sweepAccounts(ctx context.Context) {
-	t := time.NewTicker(2 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-t.C:
-			if n := s.accountsMgr().Sweep(); n > 0 {
-				flog.Infof("accounts: closed %d expired/disabled session(s)", n)
-			}
-		case <-ctx.Done():
-			return
-		}
+// serve accepts connections from listener in the background.
+func (s *Server) serve(ctx context.Context, listener tnet.Listener) {
+	base, stop := context.WithCancel(context.WithoutCancel(ctx))
+	s.listener, s.stop = listener, stop
+	s.background.Go(func() { s.listen(base, listener) })
+	if mgr := s.accountsMgr(); mgr.Enabled() {
+		s.background.Go(func() { mgr.Run(base) })
 	}
+	s.ready.Store(true)
+	context.AfterFunc(ctx, s.drain)
 }
 
 func (s *Server) registerServerMetrics() {
 	s.metricsOnce.Do(func() {
 		mgr := s.accountsMgr()
-		g := func(name, help string, f func() float64) metrics.Gauge {
-			return metrics.Gauge{Name: name, Help: help, Value: f}
+		if mgr == nil {
+			return
+		}
+		flag := func(f func() bool) func() float64 {
+			return func() float64 {
+				if f() {
+					return 1
+				}
+				return 0
+			}
+		}
+		count := func(a *atomic.Int64) func() float64 {
+			return func() float64 { return float64(a.Load()) }
 		}
 		metrics.Register(
-			g("paqet_server_ready", "1 when the server listener is ready", func() float64 {
-				if s.Ready() {
-					return 1
-				}
-				return 0
-			}),
-			g("paqet_accounts_configured", "configured server accounts", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.Configured())
-			}),
-			g("paqet_accounts_enabled", "1 when account authentication is enabled", func() float64 {
-				if mgr != nil && mgr.Enabled() {
-					return 1
-				}
-				return 0
-			}),
-			g("paqet_accounts_require_auth", "1 when unauthenticated proxy streams are refused", func() float64 {
-				if mgr != nil && mgr.Require() {
-					return 1
-				}
-				return 0
-			}),
-			g("paqet_accounts_active_sessions", "authenticated transport sessions", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.ActiveSessions())
-			}),
-			g("paqet_account_auth_success_total", "successful account authentications", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.AuthOK.Load())
-			}),
-			g("paqet_account_auth_failures_total", "failed account authentications", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.AuthFailures.Load())
-			}),
-			g("paqet_account_streams_rejected_total", "streams refused by account limits or lifecycle", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.Rejected.Load())
-			}),
-			g("paqet_account_bandwidth_limited_total", "reads/writes delayed by account bandwidth shaping", func() float64 {
-				if mgr == nil {
-					return 0
-				}
-				return float64(mgr.LimitedBytes.Load())
-			}),
+			metrics.Gauge{Name: "paqet_server_ready", Help: "1 when the server listener is ready", Value: flag(s.Ready)},
+			metrics.Gauge{Name: "paqet_server_unauthenticated_connections", Help: "connections that have not authenticated yet", Value: count(&s.unauthConns)},
+			metrics.Gauge{Name: "paqet_accounts_configured", Help: "configured server accounts", Value: func() float64 { return float64(mgr.Configured()) }},
+			metrics.Gauge{Name: "paqet_accounts_enabled", Help: "1 when account authentication is enabled", Value: flag(mgr.Enabled)},
+			metrics.Gauge{Name: "paqet_accounts_require_auth", Help: "1 when unauthenticated proxy streams are refused", Value: flag(mgr.Require)},
+			metrics.Gauge{Name: "paqet_accounts_active_sessions", Help: "authenticated transport sessions", Value: func() float64 { return float64(mgr.ActiveSessions()) }},
+			metrics.Gauge{Name: "paqet_account_auth_success_total", Help: "successful account authentications", Value: count(&mgr.AuthOK)},
+			metrics.Gauge{Name: "paqet_account_auth_failures_total", Help: "failed account authentications", Value: count(&mgr.AuthFailures)},
+			metrics.Gauge{Name: "paqet_account_streams_rejected_total", Help: "streams refused by account limits or lifecycle", Value: count(&mgr.Rejected)},
+			metrics.Gauge{Name: "paqet_account_quota_rejections_total", Help: "authentications and streams refused because the traffic quota is used up", Value: count(&mgr.QuotaRejections)},
+			metrics.Gauge{Name: "paqet_account_bandwidth_limited_total", Help: "reads/writes delayed by account bandwidth shaping", Value: count(&mgr.LimitedBytes)},
+			metrics.Gauge{Name: "paqet_account_up_bytes_total", Help: "payload bytes received from clients of all accounts since start", Value: count(&mgr.UpBytes)},
+			metrics.Gauge{Name: "paqet_account_down_bytes_total", Help: "payload bytes sent to clients of all accounts since start", Value: count(&mgr.DownBytes)},
+			metrics.Gauge{Name: "paqet_account_state_flush_failures_total", Help: "failed writes of the account state file", Value: count(&mgr.FlushFailures)},
 		)
 	})
 }
@@ -178,7 +151,7 @@ func (s *Server) listen(ctx context.Context, listener tnet.Listener) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			if ctx.Err() != nil || s.closing.Load() || errors.Is(err, net.ErrClosed) {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) || errors.Is(err, io.ErrClosedPipe) {
 				return
 			}
 			flog.Debugf("listener accept failed: %v (retrying in %v)", err, delay)
@@ -189,70 +162,102 @@ func (s *Server) listen(ctx context.Context, listener tnet.Listener) {
 				t.Stop()
 				return
 			}
-			delay *= 2
-			if delay > 2*time.Second {
-				delay = 2 * time.Second
-			}
+			delay = min(2*delay, 2*time.Second)
 			continue
 		}
 		delay = 50 * time.Millisecond
-		flog.Infof("accepted new connection from %s (local: %s)", conn.RemoteAddr(), conn.LocalAddr())
 
+		cs := &connState{conn: conn}
+		if !s.addConn(cs) {
+			conn.Close()
+			continue
+		}
+		flog.Infof("accepted new connection from %s (local: %s)", conn.RemoteAddr(), conn.LocalAddr())
 		statSessionsTotal.Add(1)
 		statSessionsActive.Add(1)
-		s.mu.Lock()
-		if s.active == nil {
-			s.active = make(map[tnet.Conn]struct{})
-		}
-		s.active[conn] = struct{}{}
-		s.mu.Unlock()
-		s.wg.Add(1)
 		go func() {
-			defer s.wg.Done()
+			defer s.removeConn(cs)
 			defer statSessionsActive.Add(-1)
-			defer conn.Close()
-			defer s.listener.DeleteClientTCPF(conn.RemoteAddr())
-			defer func() {
-				s.mu.Lock()
-				delete(s.active, conn)
-				s.mu.Unlock()
-			}()
-			s.handleConn(ctx, conn)
+			defer listener.DeleteClientTCPF(conn.RemoteAddr())
+			s.handleConn(ctx, conn, cs)
 		}()
 	}
 }
 
-// Shutdown stops accepting new sessions, waits for active sessions up to the
-// context deadline, then closes any remaining connections.
-func (s *Server) Shutdown(ctx context.Context) error {
-	s.closing.Store(true)
-	s.ready.Store(false)
-	if s.listener != nil {
-		_ = s.listener.Close()
+// addConn registers a connection; it fails once draining has begun.
+func (s *Server) addConn(cs *connState) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return false
 	}
+	if s.conns == nil {
+		s.conns = make(map[*connState]struct{})
+	}
+	s.conns[cs] = struct{}{}
+	s.wg.Add(1)
+	return true
+}
+
+func (s *Server) removeConn(cs *connState) {
+	s.mu.Lock()
+	delete(s.conns, cs)
+	s.mu.Unlock()
+	s.wg.Done()
+}
+
+func (s *Server) openConns() []*connState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Collect(maps.Keys(s.conns))
+}
+
+// drain stops accepting connections and streams. The KCP listener stays open
+// because closing it would also end the live sessions, which share its socket;
+// connections that still arrive are closed at once.
+func (s *Server) drain() {
+	s.ready.Store(false)
+	s.mu.Lock()
+	s.closing = true
+	s.mu.Unlock()
+	for _, cs := range s.openConns() {
+		cs.drain()
+	}
+}
+
+// Shutdown drains the server: idle connections are closed, open streams may
+// finish until ctx is done, and whatever is left is then closed. Usage counters
+// are saved last. It returns an error if streams had to be cut off or the
+// counters could not be saved.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.drain()
 	done := make(chan struct{})
 	go func() {
 		s.wg.Wait()
 		close(done)
 	}()
+	var err error
 	select {
 	case <-done:
-		return nil
 	case <-ctx.Done():
+		err = fmt.Errorf("closed active connections: %w", ctx.Err())
 	}
-	s.mu.Lock()
-	conns := make([]tnet.Conn, 0, len(s.active))
-	for c := range s.active {
-		conns = append(conns, c)
+
+	if s.stop != nil {
+		s.stop()
 	}
-	s.mu.Unlock()
-	for _, c := range conns {
-		_ = c.Close()
+	for _, cs := range s.openConns() {
+		cs.conn.Close()
+	}
+	if s.listener != nil {
+		_ = s.listener.Close()
 	}
 	select {
 	case <-done:
-		return nil
-	case <-time.After(500 * time.Millisecond):
-		return ctx.Err()
+	case <-time.After(2 * time.Second):
+		flog.Warnf("some streams did not end in time")
 	}
+	s.background.Wait()
+	s.stopNodeAPI()
+	return errors.Join(err, s.accountsMgr().Close())
 }

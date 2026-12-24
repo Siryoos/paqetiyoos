@@ -2,87 +2,59 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net"
-	"sync"
 	"time"
 
+	"paqet/internal/accounts"
 	"paqet/internal/flog"
-	"paqet/internal/pkg/buffer"
 	"paqet/internal/protocol"
 	"paqet/internal/tnet"
 )
 
-func (s *Server) handleTCPProtocol(ctx context.Context, strm tnet.Strm, p *protocol.Proto, ack bool) {
+func (s *Server) handleTCPProtocol(ctx context.Context, strm tnet.Strm, p *protocol.Proto, sess *accounts.Session) {
 	flog.Infof("accepted TCP stream %d: %s -> %s", strm.SID(), strm.RemoteAddr(), p.Addr.String())
-	s.handleTCP(ctx, strm, p.Addr.String(), ack)
+	s.handleTCP(ctx, strm, p.Addr.String(), p.Type == protocol.PTCPA, sess)
 }
 
-func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string, ack bool) {
-	var conn net.Conn
-	var err error
-	if s.cfg != nil && (s.cfg.Egress.DenyPrivate || len(s.cfg.Egress.Prefixes) > 0) {
-		// opt-in egress policy also covers legacy PTCP/PTCPA streams
-		if h, _, e := net.SplitHostPort(addr); e == nil && s.deniedHost(h) {
-			statEgressRejected.Add(1)
-			if ack {
-				s.ack(strm, protocol.AckDenied)
-			}
-			return
+func (s *Server) handleTCP(ctx context.Context, strm tnet.Strm, addr string, ack bool, sess *accounts.Session) {
+	conn, err := s.dialLegacy(ctx, "tcp", addr)
+	if errors.Is(err, errDeniedHost) {
+		statEgressRejected.Add(1)
+		if ack {
+			s.ack(strm, protocol.AckDenied)
 		}
-		conn, err = s.dialDirect(ctx, addr)
-	} else {
-		dialer := &net.Dialer{Timeout: 8 * time.Second}
-		conn, err = dialer.DialContext(ctx, "tcp", addr)
+		return
 	}
 	if err != nil {
 		statDialFailures.Add(1)
 		flog.Errorf("failed to establish TCP connection to %s for stream %d: %v", addr, strm.SID(), err)
 		if ack {
-			a := protocol.Proto{Type: protocol.PACK, Status: 1}
-			a.Write(strm)
+			s.ack(strm, protocol.AckDialFailed)
 		}
 		return
 	}
-	if ack {
-		a := protocol.Proto{Type: protocol.PACK}
-		if err := a.Write(strm); err != nil {
-			conn.Close()
-			return
-		}
+	defer conn.Close()
+	if ack && s.ack(strm, protocol.AckOK) != nil {
+		return
 	}
-	defer func() {
-		conn.Close()
-		flog.Debugf("closed TCP connection %s for stream %d", addr, strm.SID())
-	}()
+	pipeTCP(ctx, strm, conn, sess, addr)
+	flog.Debugf("closed TCP connection %s for stream %d", addr, strm.SID())
+}
 
-	errChan := make(chan error, 2)
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); err := buffer.CopyT(conn, strm); buffer.CloseWrite(conn); errChan <- err }() // client -> target
-	go func() { defer wg.Done(); err := buffer.CopyT(strm, conn); buffer.CloseWrite(strm); errChan <- err }() // target -> client
+// errDeniedHost is errDenied for a destination refused as written, before any
+// dial.
+var errDeniedHost = errors.New("destination host denied by egress policy")
 
-	// Drain both directions before teardown. smux has no half-close, so after
-	// the first direction ends the other gets a bounded grace period instead of
-	// being truncated immediately.
-	select {
-	case err := <-errChan:
-		if err != nil {
-			flog.Errorf("TCP stream %d failed for %s -> %s: %v", strm.SID(), conn.RemoteAddr(), addr, err)
+// dialLegacy dials for PTCP, PTCPA and PUDP streams, applying the opt-in egress
+// policy: the written host is screened first and the resolved IP again.
+func (s *Server) dialLegacy(ctx context.Context, network, addr string) (net.Conn, error) {
+	if s.cfg != nil && (s.cfg.Egress.DenyPrivate || len(s.cfg.Egress.Prefixes) > 0) {
+		if h, _, err := net.SplitHostPort(addr); err == nil && s.deniedHost(h) {
+			return nil, errDeniedHost
 		}
-	case <-ctx.Done():
+		return s.dialDirectNet(ctx, network, addr)
 	}
-	grace := time.NewTimer(30 * time.Second)
-	select {
-	case err := <-errChan:
-		if err != nil {
-			flog.Errorf("TCP stream %d failed for %s -> %s: %v", strm.SID(), conn.RemoteAddr(), addr, err)
-		}
-	case <-ctx.Done():
-	case <-grace.C:
-		flog.Debugf("TCP stream %d half-close grace elapsed; tearing down", strm.SID())
-	}
-	grace.Stop()
-	conn.Close()
-	strm.Close()
-	wg.Wait()
+	d := &net.Dialer{Timeout: 8 * time.Second}
+	return d.DialContext(ctx, network, addr)
 }

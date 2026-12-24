@@ -133,3 +133,16 @@ func TestValidateNodeAPIAndStateDir(t *testing.T) {
 		t.Fatalf("state_dir alone must be valid: %v", errs)
 	}
 }
+
+func TestKeepaliveTimeoutDefault(t *testing.T) {
+	for _, role := range []string{"client", "server"} {
+		var def KCP
+		if def.setDefaults(role); def.Smuxktimeout_ != 30 {
+			t.Errorf("%s: default %d", role, def.Smuxktimeout_)
+		}
+		explicit := KCP{Smuxktimeout_: 8}
+		if explicit.setDefaults(role); explicit.Smuxktimeout_ != 8 {
+			t.Errorf("%s: explicit value replaced by %d", role, explicit.Smuxktimeout_)
+		}
+	}
+}

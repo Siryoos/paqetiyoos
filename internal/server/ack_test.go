@@ -37,7 +37,7 @@ func runAck(t *testing.T, target string) (protocol.Proto, string) {
 			return
 		}
 		defer st.Close()
-		s.handleStrm(context.Background(), &tk.Strm{Stream: st})
+		s.handleStrm(context.Background(), &tk.Strm{Stream: st}, &connState{})
 	}()
 	st, _ := cli.OpenStream()
 	defer st.Close()

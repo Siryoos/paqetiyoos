@@ -52,7 +52,7 @@ func TestHandleTCPDrainsResponseAfterClientHalfClose(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	s := &Server{}
-	go s.handleTCP(ctx, &fakeStrm{Conn: srv, sid: 1}, target.Addr().String(), false)
+	go s.handleTCP(ctx, &fakeStrm{Conn: srv, sid: 1}, target.Addr().String(), false, nil)
 
 	if _, err := cli.Write([]byte("REQUEST")); err != nil {
 		t.Fatal(err)
