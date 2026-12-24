@@ -122,15 +122,26 @@ func TestPerfGateSlowLink(t *testing.T) {
 	if os.Getenv("PAQET_PERF_GATE") == "" {
 		t.Skip("set PAQET_PERF_GATE=1")
 	}
-	runSlowLink(t, "default windows", slowLink, slowCfg(), slowCfg(), 4)
 	old := slowCfg()
 	old.Rcvwnd, old.Sndwnd = 512, 128
-	runSlowLink(t, "old client windows", slowLink, slowCfg(), old, 4)
-	runSlowLink(t, "adaptive", slowLink, adaptive(slowCfg()), adaptive(slowCfg()), 4)
 	shallow := slowLink
 	shallow.Queue = int(slowLink.Rate) / 5 // 200 ms
-	runSlowLink(t, "200 ms buffer, default windows", shallow, slowCfg(), slowCfg(), 4)
-	runSlowLink(t, "200 ms buffer, adaptive", shallow, adaptive(slowCfg()), adaptive(slowCfg()), 4)
+	for _, v := range []struct {
+		what       string
+		link       lab.Profile
+		scfg, ccfg *conf.KCP
+	}{
+		{"default windows", slowLink, slowCfg(), slowCfg()},
+		{"old client windows", slowLink, slowCfg(), old},
+		{"adaptive", slowLink, adaptive(slowCfg()), adaptive(slowCfg())},
+		{"200 ms buffer, default windows", shallow, slowCfg(), slowCfg()},
+		{"200 ms buffer, adaptive", shallow, adaptive(slowCfg()), adaptive(slowCfg())},
+	} {
+		t.Run(v.what, func(t *testing.T) {
+			t.Parallel()
+			runSlowLink(t, v.what, v.link, v.scfg, v.ccfg, 4)
+		})
+	}
 }
 
 // probe sends a small request over c and waits for the echo.
