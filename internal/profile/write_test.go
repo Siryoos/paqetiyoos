@@ -47,7 +47,14 @@ func TestInstalledConfigLoadsStrictWithTLS(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		dirName = "a quoted #dir" // a colon is not allowed in a Windows path
 	}
-	path, err := Install(p, u, filepath.Join(t.TempDir(), dirName), Options{AutoDetect: true})
+	// A short system temp dir: the control socket path must fit in maxSocketPath,
+	// which a Windows t.TempDir() path with the test name in it does not.
+	tmp, err := os.MkdirTemp("", "paqet-install-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(tmp) })
+	path, err := Install(p, u, filepath.Join(tmp, dirName), Options{AutoDetect: true})
 	if err != nil {
 		t.Fatal(err)
 	}

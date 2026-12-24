@@ -268,7 +268,12 @@ def main():
         r = sh(BIN, "import", prof, "--dir", W / "d", check=False)
         res("network_detection", r.returncode == 0, "real uplink of the machine" if r.returncode == 0 else r.stderr)
         sh(BIN, "forget", "--dir", W / "d", check=False)
-    text = {f.name: f.read_text(errors="replace") for f in CONF.iterdir() if f.is_file()}
+    text = {}
+    for f in CONF.iterdir():
+        try:
+            if f.is_file(): text[f.name] = f.read_text(errors="replace")
+        except OSError:  # a socket or another special file
+            pass
     want = {"windows": "dpapi", "macos": "keychain", "linux": "file"}[OS]
     sealed = all(text[f].startswith(f"paqet-secret:v1:{want}:") for f in ("kcp.key", "account.token")) if want != "file" else True
     leaked = [n for n, t in text.items() if (KEY in t or TOKEN in t) and (want != "file" or n == "client.yaml")]
