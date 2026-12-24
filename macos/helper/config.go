@@ -47,6 +47,12 @@ type Profile struct {
 	Sndwnd    int    `json:"sndwnd,omitempty"` // 0 = engine default
 	Rcvwnd    int    `json:"rcvwnd,omitempty"`
 	MTU       int    `json:"mtu,omitempty"`
+	Mode      string `json:"kcp_mode,omitempty"` // empty = fast
+
+	// Set by importing a portable profile. The token is a secret like Key.
+	AccountID    string   `json:"account_id,omitempty"`
+	AccountToken string   `json:"account_token,omitempty"`
+	TLSPins      []string `json:"tls_spki_sha256,omitempty"`
 }
 
 // Mode is one of three documented, testable networking policies.
@@ -173,9 +179,13 @@ func loadProfile() (Profile, error) {
 }
 
 var (
-	keyRe   = regexp.MustCompile(`^[A-Za-z0-9+/=_.-]{8,128}$`)
-	nameRe  = regexp.MustCompile(`^[A-Za-z0-9 ._-]{0,64}$`)
-	blockOK = map[string]bool{"aes": true, "aes-128": true, "aes-128-gcm": true, "aes-192": true, "salsa20": true}
+	keyRe    = regexp.MustCompile(`^[A-Za-z0-9+/=_.-]{8,128}$`)
+	nameRe   = regexp.MustCompile(`^[A-Za-z0-9 ._-]{0,64}$`)
+	acctRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	pinRe    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	secretRe = regexp.MustCompile(`^[!-~]{1,256}$`) // printable, no spaces
+	kcpModes = map[string]bool{"": true, "normal": true, "fast": true, "fast2": true, "fast3": true}
+	blockOK  = map[string]bool{"aes": true, "aes-128": true, "aes-128-gcm": true, "aes-192": true, "salsa20": true}
 )
 
 // validate is strict on purpose: these values are rendered into the config of
@@ -194,14 +204,41 @@ func (p *Profile) validate() error {
 	if a.IsUnspecified() || a.IsLoopback() || a.IsMulticast() || a.Is6() {
 		return fmt.Errorf("server must be a unicast IPv4 address")
 	}
-	if !keyRe.MatchString(p.Key) {
-		return fmt.Errorf("key is required (8-128 characters from A-Z a-z 0-9 + / = _ . -)")
-	}
 	if p.Block == "" {
 		p.Block = "aes-128-gcm"
 	}
+	if p.AccountID != "" || p.AccountToken != "" {
+		if !acctRe.MatchString(p.AccountID) {
+			return fmt.Errorf("account id is invalid")
+		}
+		if !secretRe.MatchString(p.AccountToken) || len(p.AccountToken) > 255 {
+			return fmt.Errorf("account token is missing or invalid")
+		}
+		if len(p.TLSPins) == 0 {
+			return fmt.Errorf("an account needs the TLS key pin of its server")
+		}
+		if p.Block != "aes-128-gcm" {
+			return fmt.Errorf("an account needs the aes-128-gcm cipher")
+		}
+		if !secretRe.MatchString(p.Key) || len(p.Key) < 32 {
+			return fmt.Errorf("key is required (32-256 printable characters)")
+		}
+	} else if !keyRe.MatchString(p.Key) {
+		return fmt.Errorf("key is required (8-128 characters from A-Z a-z 0-9 + / = _ . -)")
+	}
 	if !blockOK[p.Block] {
 		return fmt.Errorf("unsupported cipher %q", p.Block)
+	}
+	if len(p.TLSPins) > 2 {
+		return fmt.Errorf("at most 2 TLS key pins")
+	}
+	for _, pin := range p.TLSPins {
+		if !pinRe.MatchString(pin) {
+			return fmt.Errorf("a TLS key pin must be 64 lowercase hex characters")
+		}
+	}
+	if !kcpModes[p.Mode] {
+		return fmt.Errorf("unsupported kcp mode")
 	}
 	if !nameRe.MatchString(p.Name) {
 		return fmt.Errorf("profile name has unsupported characters")

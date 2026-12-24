@@ -1,0 +1,117 @@
+package client
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"net"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"paqet/internal/conf"
+	"paqet/internal/protocol"
+	"paqet/internal/tnet"
+	tk "paqet/internal/tnet/kcp"
+)
+
+func dialSocket(t *testing.T) net.PacketConn {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	return pc
+}
+
+func tlsKCP(c *tls.Config) *conf.KCP {
+	return &conf.KCP{Mode: "fast", MTU: 1350, Sndwnd: 1024, Rcvwnd: 1024, Smuxbuf: 4 << 20, Streambuf: 2 << 20,
+		Smuxkalive: 2 * time.Second, Smuxktimeout: 30 * time.Second, TLS: c}
+}
+
+func pinned(t *testing.T, pin string) *tls.Config {
+	t.Helper()
+	c, err := (&conf.TLS{ServerSPKISHA256: []string{pin}}).Config("client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// The whole client path over the real transport: pinned TLS, flags, PAUTH.
+func TestDialAuthenticatesOverPinnedTLS(t *testing.T) {
+	ts := httptest.NewTLSServer(nil) // only a source of a throwaway key pair
+	defer ts.Close()
+	pc := dialSocket(t)
+	l, err := tk.ListenOn(tlsKCP(&tls.Config{MinVersion: tls.VersionTLS13, Certificates: ts.TLS.Certificates}), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	tokens := make(chan string, 4)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				for {
+					st, err := c.AcceptStrm()
+					if err != nil {
+						return
+					}
+					go func(st tnet.Strm) {
+						defer st.Close()
+						var p protocol.Proto
+						if p.Read(st) == nil && p.Type == protocol.PAUTH {
+							tokens <- p.Token
+							(&protocol.Proto{Type: protocol.PACK}).Write(st)
+						}
+					}(st)
+				}
+			}()
+		}
+	}()
+
+	cfg := accountCfg(1)
+	cfg.Server.Addr = pc.LocalAddr().(*net.UDPAddr)
+	cfg.Transport.KCP = tlsKCP(pinned(t, conf.SPKIHash(ts.Certificate().RawSubjectPublicKeyInfo)))
+	conn, err := (&timedConn{cfg: cfg}).dialOn(context.Background(), dialSocket(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if got := <-tokens; got != "secret-one" {
+		t.Fatal("server did not receive the account token")
+	}
+
+	cfg.Transport.KCP = tlsKCP(pinned(t, strings.Repeat("ab", 32)))
+	if conn, err := (&timedConn{cfg: cfg}).dialOn(context.Background(), dialSocket(t)); err == nil {
+		conn.Close()
+		t.Fatal("wrong pin accepted")
+	}
+	if len(tokens) != 0 {
+		t.Fatal("token sent to a server that failed the pin check")
+	}
+}
+
+// A server that never answers must not hold up shutdown in the TLS handshake.
+func TestDialCancelledDuringTLSHandshake(t *testing.T) {
+	cfg := accountCfg(1)
+	cfg.Server.Addr = dialSocket(t).LocalAddr().(*net.UDPAddr)
+	cfg.Transport.KCP = tlsKCP(pinned(t, strings.Repeat("ab", 32)))
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	pc := dialSocket(t)
+	within(t, 3*time.Second, "dial after cancel", func() {
+		if _, err := (&timedConn{cfg: cfg}).dialOn(ctx, pc); !errors.Is(err, context.Canceled) {
+			t.Errorf("err=%v", err)
+		}
+	})
+	if _, err := pc.WriteTo([]byte{0}, cfg.Server.Addr); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("socket leaked: %v", err)
+	}
+}

@@ -210,6 +210,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Profile (Paqetiyoos server)") {
+                Button("Import profile…") {
+                    let panel = NSOpenPanel()
+                    panel.allowsMultipleSelection = false
+                    if panel.runModal() == .OK, let u = panel.url { m.importProfile(u) }
+                }.disabled(!m.helperUp || m.busy)
                 TextField("Server (IP:port)", text: $f.p.server)
                 SecureField(m.st?.hasKey == true ? "Key (stored; leave empty to keep)" : "Key", text: $f.key)
                 Picker("Cipher", selection: $f.p.block) { ForEach(["aes-128-gcm", "aes", "aes-128"], id: \.self) { Text($0) } }
@@ -279,6 +284,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { f.load(m.st) }
+        .onChange(of: m.st?.profile) { p in if let p = p { f.p = p } } // e.g. after an import
         .onChange(of: m.st?.hasKey) { _ in if !f.loaded { f.load(m.st) } }
     }
 }

@@ -131,6 +131,8 @@ func explain(err string) string {
 		return "No internet uplink found (offline). The app will reconnect when a network appears."
 	case strings.Contains(e, "other vpn"):
 		return "Another VPN is carrying internet traffic. Disconnect it first; Paqetiyoos never modifies other VPN profiles."
+	case strings.Contains(e, "account refused"):
+		return "The server refuses this account (expired, disabled, out of traffic or wrong token). Contact your provider; import a new profile if you were given one."
 	case strings.Contains(e, "session") || strings.Contains(e, "timeout"):
 		return "The Paqetiyoos server did not answer. It may be down, the key may differ, or the network blocks raw TCP to that port."
 	case strings.Contains(e, "no such file") && strings.Contains(e, "sing-box"):

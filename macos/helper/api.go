@@ -56,21 +56,38 @@ func (s *Supervisor) handler() http.Handler {
 			errOut(w, 400, err)
 			return
 		}
-		if old, err := loadProfile(); err == nil && p.Key == "" {
-			p.Key = old.Key // GUI never re-sends the stored key
+		cfgMu.Lock()
+		defer cfgMu.Unlock()
+		if old, err := loadProfile(); err == nil {
+			p = mergeProfile(p, old)
 		}
 		if err := p.validate(); err != nil {
 			errOut(w, 400, err)
 			return
 		}
-		cfgMu.Lock()
 		err := writeJSON("profile.json", p)
-		cfgMu.Unlock()
 		if err != nil {
 			errOut(w, 500, err)
 			return
 		}
 		jsonOut(w, 200, map[string]string{"ok": "saved (reconnect to apply)"})
+	})
+	// The body is the portable profile document itself. It replaces the stored
+	// profile; the reply never repeats a secret.
+	post("/v1/import", func(w http.ResponseWriter, r *http.Request) {
+		cfgMu.Lock()
+		defer cfgMu.Unlock()
+		old, _ := loadProfile()
+		p, err := importProfile(r.Body, old)
+		if err != nil {
+			errOut(w, 400, err)
+			return
+		}
+		if err := writeJSON("profile.json", p); err != nil {
+			errOut(w, 500, err)
+			return
+		}
+		jsonOut(w, 200, map[string]string{"ok": "imported (reconnect to apply)"})
 	})
 	post("/v1/settings", func(w http.ResponseWriter, r *http.Request) {
 		st := loadSettings()
@@ -120,12 +137,12 @@ func (s *Supervisor) handler() http.Handler {
 			return
 		}
 		// remember as the default for the next connect
+		cfgMu.Lock()
 		if p, err := loadProfile(); err == nil {
 			p.Exit = in.Tag
-			cfgMu.Lock()
 			writeJSON("profile.json", p)
-			cfgMu.Unlock()
 		}
+		cfgMu.Unlock()
 		s.mu.Lock()
 		s.probe = Probe{}
 		s.mu.Unlock()
@@ -231,12 +248,13 @@ func (s *Supervisor) snapshot() map[string]any {
 	}
 	m["settings"] = st
 	if p, err := loadProfile(); err == nil {
-		p.Key = ""
-		m["profile"] = p
+		m["profile"] = p.public()
 		m["has_key"] = true
+		m["has_account"] = p.AccountID != ""
 	} else {
 		m["profile"] = nil
 		m["has_key"] = false
+		m["has_account"] = false
 	}
 	m["rules"] = loadRuleManifest()
 	s.mu.Lock()

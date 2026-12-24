@@ -8,12 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/goccy/go-yaml"
 )
 
 // The test binary doubles as the fake engine / routing engine.
@@ -33,7 +34,13 @@ func TestMain(m *testing.M) {
 
 func fakeEngine() {
 	cfg, _ := os.ReadFile(os.Args[len(os.Args)-1])
-	sock := regexp.MustCompile(`socket: "([^"]+)"`).FindStringSubmatch(string(cfg))[1]
+	var c struct {
+		Control struct{ Socket string }
+	}
+	if yaml.Unmarshal(cfg, &c) != nil {
+		os.Exit(1)
+	}
+	sock := c.Control.Socket
 	os.Remove(sock)
 	ln, err := net.Listen("unix", sock)
 	if err != nil {

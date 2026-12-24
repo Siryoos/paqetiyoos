@@ -276,8 +276,8 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 	}
 
 	s.setIf(ctx, "connecting", "starting Paqetiyoos engine")
-	cfgPath := filepath.Join(runDir, "engine.yaml")
-	if err := os.WriteFile(cfgPath, []byte(engineYAML(p, ni, engineSock)), 0o600); err != nil {
+	cfgPath, err := writeEngineConfig(p, ni, engineSock, runDir)
+	if err != nil {
 		return err
 	}
 	os.Remove(engineSock)
@@ -293,6 +293,7 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 			State string  `json:"state"`
 			RTT   float64 `json:"rtt_ms"`
 		} `json:"sessions"`
+		Refused string `json:"account_refused"`
 	}
 	deadline := time.Now().Add(40 * time.Second)
 	for ok := false; !ok; {
@@ -302,7 +303,18 @@ func (s *Supervisor) connectOnce(ctx context.Context, st Settings) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("session timeout: server did not answer")
 		}
-		if getJSON(s.ec, "/v1/status", &stat) == nil && len(stat.Sessions) > 0 && stat.Sessions[0].State == "healthy" && stat.Sessions[0].RTT > 0 {
+		stat.Refused = ""
+		up := getJSON(s.ec, "/v1/status", &stat) == nil
+		if up && stat.Refused != "" {
+			if !st.AutoReconnect {
+				return fmt.Errorf("account refused: %s", stat.Refused)
+			}
+			// The engine keeps asking at its own slow pace; restarting it would
+			// only make it ask more often.
+			s.setIf(ctx, "reconnecting", "account refused: "+stat.Refused)
+			deadline = time.Now().Add(40 * time.Second)
+		}
+		if up && len(stat.Sessions) > 0 && stat.Sessions[0].State == "healthy" && stat.Sessions[0].RTT > 0 {
 			ok = true
 		} else if !sleepCtx(ctx, 500*time.Millisecond) {
 			return ctx.Err()
@@ -443,6 +455,7 @@ func (s *Supervisor) watch(ctx context.Context, st Settings) bool {
 			Sessions []struct {
 				State string `json:"state"`
 			} `json:"sessions"`
+			Refused string `json:"account_refused"`
 		}
 		if getJSON(s.ec, "/v1/status", &stat) == nil && len(stat.Sessions) > 0 {
 			ss := stat.Sessions[0].State
@@ -460,6 +473,10 @@ func (s *Supervisor) watch(ctx context.Context, st Settings) bool {
 				if failedSince.IsZero() {
 					failedSince = time.Now()
 					s.setIf(ctx, "reconnecting", "transport session "+ss)
+				}
+				if stat.Refused != "" { // the engine recovers by itself, see connectOnce
+					failedSince = time.Now()
+					s.setIf(ctx, "reconnecting", "account refused: "+stat.Refused)
 				}
 				if time.Since(failedSince) > 60*time.Second {
 					s.logf("warn", "session unrecovered for 60s; restarting")

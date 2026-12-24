@@ -139,6 +139,14 @@ final class AppModel: ObservableObject {
     func save(profile: Profile) {
         run("Save profile") { _ = try HelperClient.post("/v1/profile", profile, OK.self) }
     }
+    /// Sends a portable profile to the helper unchanged; the helper validates it.
+    func importProfile(_ url: URL) {
+        run("Import profile") {
+            let d = try Data(contentsOf: url)
+            _ = try HelperClient.request("POST", "/v1/import", body: d)
+            await MainActor.run { self.message = "Profile imported (reconnect to apply). Delete the file: it contains your account secret." }
+        }
+    }
     func updateRules() { run("Rule update") { _ = try HelperClient.request("POST", "/v1/rules/update", body: Data("{}".utf8), timeout: 90) } }
 
     func loadLog() {

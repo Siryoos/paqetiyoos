@@ -115,32 +115,6 @@ func renderSingbox(s Settings, domestic []string, server netip.Addr, ruleDir str
 	return b
 }
 
-// engineYAML renders the Paqetiyoos client config for the detected uplink.
-func engineYAML(p Profile, ni NetInfo, sock string) string {
-	var b strings.Builder
-	w := func(f string, a ...any) { b.WriteString(sprintf(f, a...)) }
-	w("role: client\nlog:\n  level: warn\n")
-	w("socks5:\n  - listen: \"%s\"\n    exit_override: true\n", socksAddr)
-	w("network:\n  interface: \"%s\"\n  ipv4:\n    addr: \"%s:%d\"\n    router_mac: \"%s\"\n", ni.Iface, ni.IP, p.LocalPort, ni.RouterMAC)
-	w("  tcp:\n    local_flag: [\"PA\"]\n    remote_flag: [\"PA\"]\n")
-	w("server:\n  addr: \"%s\"\n", p.Server)
-	w("transport:\n  protocol: kcp\n  conn: 1\n  connect_ack: true\n  kcp:\n    mode: fast\n    block: %s\n    key: \"%s\"\n", p.Block, p.Key)
-	if p.Sndwnd > 0 {
-		w("    sndwnd: %d\n", p.Sndwnd)
-	}
-	if p.Rcvwnd > 0 {
-		w("    rcvwnd: %d\n", p.Rcvwnd)
-	}
-	if p.MTU > 0 {
-		w("    mtu: %d\n", p.MTU)
-	}
-	if p.Exit != "" {
-		w("exit: \"%s\"\n", p.Exit)
-	}
-	w("control:\n  socket: \"%s\"\n", sock)
-	return b.String()
-}
-
 func sortedUnique(in []string) []string {
 	m := map[string]bool{}
 	for _, s := range in {

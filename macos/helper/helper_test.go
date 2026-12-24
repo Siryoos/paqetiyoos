@@ -139,19 +139,6 @@ func TestSingboxCheck(t *testing.T) {
 	}
 }
 
-func TestEngineYAML(t *testing.T) {
-	y := engineYAML(Profile{Server: "198.51.100.7:9443", Key: "k", Block: "aes-128-gcm", LocalPort: 32101, Exit: "gb2"},
-		NetInfo{Iface: "en0", IP: "192.168.1.5", RouterMAC: "aa:bb:cc:dd:ee:ff"}, "/var/run/x.sock")
-	for _, w := range []string{`interface: "en0"`, `addr: "192.168.1.5:32101"`, "connect_ack: true", `exit: "gb2"`, `socket: "/var/run/x.sock"`, "block: aes-128-gcm", "exit_override: true"} {
-		if !strings.Contains(y, w) {
-			t.Errorf("yaml lacks %s\n%s", w, y)
-		}
-	}
-	if strings.Contains(y, "exit_override") {
-		t.Log("override must be opt-in by the helper only")
-	}
-}
-
 func TestProfileValidation(t *testing.T) {
 	ok := Profile{Server: "198.51.100.7:9443", Key: "Abcdefgh12345678", Block: "aes-128-gcm"}
 	if err := ok.validate(); err != nil {
