@@ -20,6 +20,7 @@ import (
 var (
 	authTimeout = 30 * time.Second
 	tcpfTimeout = 10 * time.Second
+	byeTimeout  = 500 * time.Millisecond // shutdown must never feel stuck
 )
 
 // localError marks a failure to set the transport up on this host (interface,
@@ -123,6 +124,36 @@ func (tc *timedConn) sendAuth(conn tnet.Conn) error {
 		return &RefusedError{Status: r.Status}
 	}
 	return nil
+}
+
+// sendBye signs an authenticated connection off, so that the server frees the
+// account's session slot at once instead of after a keepalive timeout. It is
+// best effort. Closing a KCP session drops what is still queued, so conn stays
+// open until the server reacts (PACK, or end of stream from an older server) or
+// byeTimeout has passed; that wait is what gets the message onto the wire.
+func (tc *timedConn) sendBye(conn tnet.Conn) {
+	if conn.Closed() {
+		return
+	}
+	done := make(chan struct{})
+	go func() { // OpenStrm has no deadline; the caller's conn.Close ends it
+		defer close(done)
+		strm, err := conn.OpenStrm()
+		if err != nil {
+			return
+		}
+		_ = strm.SetDeadline(time.Now().Add(byeTimeout))
+		if (&protocol.Proto{Type: protocol.PCLOSE}).Write(strm) == nil {
+			var r protocol.Proto
+			_ = r.Read(strm)
+		}
+	}()
+	t := time.NewTimer(byeTimeout)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	}
 }
 
 func (tc *timedConn) sendTCPF(conn tnet.Conn) error {

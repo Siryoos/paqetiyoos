@@ -115,3 +115,56 @@ func TestDialCancelledDuringTLSHandshake(t *testing.T) {
 		t.Fatalf("socket leaked: %v", err)
 	}
 }
+
+// Over real KCP the message must be on the wire before the session is closed,
+// even if the server never answers it.
+func TestSignOffIsFlushedBeforeClose(t *testing.T) {
+	pc := dialSocket(t)
+	l, err := tk.ListenOn(tlsKCP(nil), pc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	got := make(chan protocol.PType, 8)
+	go func() {
+		c, err := l.Accept()
+		if err != nil {
+			return
+		}
+		for {
+			st, err := c.AcceptStrm()
+			if err != nil {
+				return
+			}
+			go func() {
+				var p protocol.Proto
+				if p.Read(st) == nil {
+					if p.Type == protocol.PAUTH {
+						(&protocol.Proto{Type: protocol.PACK}).Write(st)
+					}
+					got <- p.Type
+				}
+			}()
+		}
+	}()
+	cfg := accountCfg(1)
+	cfg.Server.Addr = pc.LocalAddr().(*net.UDPAddr)
+	cfg.Transport.KCP = tlsKCP(nil)
+	tc := &timedConn{cfg: cfg}
+	c, _ := New(cfg)
+	c.pool.slots[0].dial = func(ctx context.Context) (tnet.Conn, error) { return tc.dialOn(ctx, dialSocket(t)) }
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	for timeout := time.After(5 * time.Second); ; {
+		select {
+		case typ := <-got:
+			if typ == protocol.PCLOSE {
+				return
+			}
+		case <-timeout:
+			t.Fatal("PCLOSE never reached the server")
+		}
+	}
+}

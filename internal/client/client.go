@@ -36,6 +36,9 @@ func New(cfg *conf.Conf) (*Client, error) {
 	tc := &timedConn{cfg: cfg}
 	for i := range cfg.Transport.Conn {
 		s := &slot{id: i + 1, ctx: c.root, account: &c.account, dial: tc.createConn, post: func(cn tnet.Conn) { _ = tc.sendTCPF(cn) }}
+		if cfg.Account.ID != "" { // every installed session has passed PAUTH
+			s.bye = tc.sendBye
+		}
 		s.state.Store(int32(StateRecovering))
 		c.pool.slots = append(c.pool.slots, s)
 	}
@@ -67,9 +70,12 @@ func (c *Client) Close() error {
 		if c.cancel != nil {
 			c.cancel()
 		}
-		for _, s := range c.pool.slots {
-			s.close()
+		var wg sync.WaitGroup
+		for _, s := range c.pool.slots { // at once: each may take byeTimeout
+			wg.Add(1)
+			go func() { defer wg.Done(); s.close() }()
 		}
+		wg.Wait()
 		c.udpPool.closeAll()
 		c.bgMu.Lock() // root is cancelled: nothing is added from here on
 		c.bgMu.Unlock()

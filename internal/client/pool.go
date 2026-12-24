@@ -67,6 +67,7 @@ type slot struct {
 	id      int
 	ctx     context.Context // client lifetime; nil = background (tests)
 	dial    func(context.Context) (tnet.Conn, error)
+	bye     func(tnet.Conn) // optional: tells the server that a live session ends
 	post    func(tnet.Conn) // optional: refresh after N health ticks, e.g. TCP flags
 	account *refusalState   // optional: shared by all slots of a client
 
@@ -149,7 +150,7 @@ func (s *slot) install(conn tnet.Conn) bool {
 	s.mu.Lock()
 	if s.closed || s.context().Err() != nil {
 		s.mu.Unlock()
-		conn.Close()
+		s.end(conn)
 		return false
 	}
 	s.conn = conn
@@ -287,9 +288,17 @@ func (s *slot) close() {
 	s.state.Store(int32(StateFailed))
 	s.mu.Unlock()
 	if conn != nil {
-		conn.Close()
+		s.end(conn)
 	}
 	s.wg.Wait()
+}
+
+// end closes a working connection on purpose, after saying goodbye.
+func (s *slot) end(conn tnet.Conn) {
+	if s.bye != nil {
+		s.bye(conn)
+	}
+	conn.Close()
 }
 
 // health runs end-to-end ping/pong checks; this is the only place the

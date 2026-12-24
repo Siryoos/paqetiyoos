@@ -90,6 +90,13 @@ without a restart. Existing connections are never replayed.
 The same applies when the server key does not match the pinned key (reason `server_key`).
 The client then sends neither token nor data.
 
+## Session slots and restarts
+
+On a clean exit the client signs off (`PCLOSE`), which frees its session slot on the server
+at once. This takes at most about 0.5 s. After a crash, or if the message is lost, the server
+may still count the old session and answer "limit reached" (status 4) for a while. The
+client treats that as temporary and keeps reconnecting at its normal pace.
+
 ## Slow links: the early failure at 400 ms, 5% loss, 1 Mbit/s
 
 This was a defect, not a load-tool timeout. A KCP window of 1024 segments queues for about

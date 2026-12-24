@@ -27,8 +27,13 @@ type sessConn struct {
 func (c *sessConn) Close() error { c.closes.Add(1); return c.cli.Close() }
 func (c *sessConn) Closed() bool { return c.cli.IsClosed() }
 
-// authServer answers PAUTH with a switchable status.
+// authServer answers PAUTH with a switchable status. With limit set it also
+// counts session slots: PAUTH takes one, PCLOSE frees one.
 type authServer struct {
+	limit  int32
+	held   atomic.Int32
+	byes   atomic.Int32
+	mute   atomic.Bool // receive PCLOSE without answering
 	status atomic.Int32
 	silent atomic.Bool
 	auths  atomic.Int32
@@ -38,10 +43,29 @@ func (a *authServer) conn(t *testing.T) *sessConn {
 	c := newAuthConn(t, func(st *smux.Stream) {
 		defer st.Close()
 		var p protocol.Proto
-		if p.Read(st) != nil || p.Type != protocol.PAUTH {
+		if p.Read(st) != nil {
+			return
+		}
+		if p.Type == protocol.PCLOSE {
+			a.held.Add(-1)
+			a.byes.Add(1)
+			if a.mute.Load() {
+				var b [1]byte
+				st.Read(b[:])
+				return
+			}
+			(&protocol.Proto{Type: protocol.PACK}).Write(st)
+			return
+		}
+		if p.Type != protocol.PAUTH {
 			return
 		}
 		a.auths.Add(1)
+		if a.limit > 0 && a.held.Load() >= a.limit {
+			(&protocol.Proto{Type: protocol.PACK, Status: protocol.AckBusy}).Write(st)
+			return
+		}
+		a.held.Add(1)
 		if a.silent.Load() {
 			var b [1]byte
 			st.Read(b[:]) // hold the stream until the client gives up
@@ -497,4 +521,93 @@ func TestOpenTimeoutKeepsBusySession(t *testing.T) {
 	if c.closed.Load() || s.getConn() == nil {
 		t.Fatal("busy session replaced because a new stream timed out")
 	}
+}
+
+func TestCloseSignsOffEverySession(t *testing.T) {
+	fastTimers(t)
+	srv := &authServer{}
+	c := newLifecycleClient(t, 3, srv)
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if n := srv.byes.Load(); n != 3 {
+		t.Fatalf("%d sign-offs, want 3", n)
+	}
+	c.Close()
+	if n := srv.byes.Load(); n != 3 {
+		t.Fatalf("second Close signed off again (%d)", n)
+	}
+}
+
+// Only a connection that passed PAUTH may send PCLOSE.
+func TestNoSignOffWithoutAuthentication(t *testing.T) {
+	fastTimers(t)
+	refusalTimers(t, time.Hour, time.Hour)
+	srv := &authServer{}
+	srv.status.Store(int32(protocol.AckDisabled))
+	c := newLifecycleClient(t, 1, srv)
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if srv.byes.Load() != 0 {
+		t.Fatal("sign-off after a refusal")
+	}
+	noAccount := &conf.Conf{}
+	noAccount.Transport.Conn = 1
+	if c, _ := New(noAccount); c.pool.slots[0].bye != nil {
+		t.Fatal("sign-off configured without an account")
+	}
+}
+
+// The sign-offs run side by side and a silent server cannot delay shutdown.
+func TestSignOffIsBounded(t *testing.T) {
+	fastTimers(t)
+	srv := &authServer{}
+	srv.mute.Store(true)
+	c := newLifecycleClient(t, 8, srv)
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	within(t, 10*time.Second, "Close", func() { c.Close() })
+	if d := time.Since(start); d < byeTimeout || d > 4*byeTimeout {
+		t.Fatalf("Close took %v with byeTimeout %v", d, byeTimeout)
+	}
+}
+
+// max_sessions=1 and a restart: after a clean exit the slot is free at once.
+// After a crash the server still holds it and answers busy; the new client must
+// get in by itself, at the reconnect pace, once the slot is released.
+func TestRestartWithOneSessionSlot(t *testing.T) {
+	fastTimers(t)
+	refusalTimers(t, time.Hour, time.Hour) // the slow pace would fail the test
+	srv := &authServer{limit: 1}
+	first := newLifecycleClient(t, 1, srv)
+	if err := first.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first.Close()
+	second := newLifecycleClient(t, 1, srv)
+	if err := second.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !second.Ready() || srv.auths.Load() != 2 {
+		t.Fatalf("clean restart: ready=%v after %d attempts", second.Ready(), srv.auths.Load())
+	}
+
+	// crash: the process is gone without a word
+	second.pool.slots[0].bye = nil
+	second.Close()
+	third := newLifecycleClient(t, 1, srv)
+	if err := third.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "several busy answers", func() bool { return srv.auths.Load() >= 5 })
+	if third.Ready() || third.pool.slots[0].St() != StateRecovering {
+		t.Fatalf("state %v while the slot is taken", third.pool.slots[0].St())
+	}
+	srv.held.Store(0) // the server noticed that the old session is dead
+	eventually(t, "recovery", third.Ready)
 }
