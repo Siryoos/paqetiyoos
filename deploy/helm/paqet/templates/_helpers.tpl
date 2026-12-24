@@ -109,6 +109,19 @@ capabilities:
     {{- toYaml .root.Values.metricsRelay.resources | nindent 4 }}
 {{- end -}}
 
+{{- define "paqet.clientEnv" -}}
+{{- include "paqet.transportEnv" (dict "root" . "role" .Values.client) }}
+{{- if not .Values.transportTLS.serverSPKISHA256 }}
+- name: PAQET_SERVER_SPKI_FILE
+  value: /etc/paqet/secrets/{{ .Values.transportTLS.clientPinKey }}
+{{- end }}
+{{- end -}}
+
+{{/* The test Job creates its own account when the node API is on. */}}
+{{- define "paqet.testProvisions" -}}
+{{- if and .Values.testJob.enabled (eq .Values.testJob.mode "tunnel") .Values.server.enabled .Values.nodeApi.enabled -}}true{{- end -}}
+{{- end -}}
+
 {{- define "paqet.clientMounts" -}}
 - name: config
   mountPath: /etc/paqet/config.yaml.tmpl

@@ -50,7 +50,7 @@ spec:
               containerPort: {{ .Values.client.healthPort }}
               protocol: TCP
           env:
-            {{- include "paqet.transportEnv" (dict "root" . "role" .Values.client) | nindent 12 }}
+            {{- include "paqet.clientEnv" . | nindent 12 }}
           securityContext:
             {{- include "paqet.transportSecurity" (dict "root" . "role" .Values.client) | nindent 12 }}
           startupProbe:

@@ -72,13 +72,25 @@ if [ -f "$TEMPLATE" ]; then
         echo "paqet-entrypoint: could not determine gateway MAC on $IFACE (set PAQET_ROUTER_MAC)" >&2
         exit 1
     fi
+    # Server public key pins (1 or 2) from a file, as a YAML list body.
+    SPKI=""
+    if [ -n "${PAQET_SERVER_SPKI_FILE:-}" ]; then
+        for pin in $(cat "$PAQET_SERVER_SPKI_FILE"); do
+            if ! printf '%s' "$pin" | grep -Eq '^[0-9a-f]{64}$'; then
+                echo "paqet-entrypoint: $PAQET_SERVER_SPKI_FILE must contain sha256 hex pins" >&2
+                exit 1
+            fi
+            SPKI="${SPKI:+$SPKI, }\"$pin\""
+        done
+    fi
     mkdir -p "$(dirname "$OUT")"
-    # Values are validated IPv4/MAC/interface strings; use awk for literal replacement.
-    awk -v ip="$POD_IP" -v mac="$ROUTER_MAC" -v iface="$IFACE" '
+    # Values are validated IPv4/MAC/interface/hex strings; use awk for literal replacement.
+    awk -v ip="$POD_IP" -v mac="$ROUTER_MAC" -v iface="$IFACE" -v spki="$SPKI" '
         {
             gsub(/__POD_IP__/, ip)
             gsub(/__ROUTER_MAC__/, mac)
             gsub(/__INTERFACE__/, iface)
+            gsub(/__SERVER_SPKI_SHA256__/, spki)
             print
         }' "$TEMPLATE" > "$OUT"
     chmod 0600 "$OUT"

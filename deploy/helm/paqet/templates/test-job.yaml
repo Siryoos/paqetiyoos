@@ -37,13 +37,41 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if $tunnel }}
       initContainers:
+        {{- if eq (include "paqet.testProvisions" .) "true" }}
+        # Repeating the same generation and body is a no-op.
+        - name: provision
+          image: {{ include "paqet.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-euc"]
+          args:
+            - |
+              hash="$(tr -d '\n' < "/etc/paqet/secrets/{{ .Values.client.account.tokenKey }}" | sha256sum | cut -d' ' -f1)"
+              # The bearer token goes through stdin so it is not in the process list.
+              printf 'header = "Authorization: Bearer %s"\n' "$(cat /etc/paqet/node-api/token)" |
+                curl -K - -fsS -m 10 --retry 12 --retry-delay 5 --retry-all-errors -o /dev/null \
+                  --cacert /etc/paqet/node-api/tls.crt -X PUT \
+                  -d '{"generation":1,"token_sha256":["'"$hash"'"],"disabled":false,"expires_at":null,"quota_total_bytes":null,"max_sessions":4,"max_streams":16,"bandwidth_kbps":0,"allowed_exits":[]}' \
+                  "https://{{ include "paqet.serverName" . }}-node-api.{{ .Release.Namespace }}.svc:{{ .Values.nodeApi.port }}/v1/accounts/{{ .Values.client.account.id }}"
+              echo "account ready"
+          securityContext:
+            {{- include "paqet.unprivileged" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.testJob.resources | nindent 12 }}
+          volumeMounts:
+            - name: secrets
+              mountPath: /etc/paqet/secrets
+              readOnly: true
+            - name: node-api
+              mountPath: /etc/paqet/node-api
+              readOnly: true
+        {{- end }}
         # Native sidecar: its SOCKS5 listener stays on this pod's loopback.
         - name: paqet
           restartPolicy: Always
           image: {{ include "paqet.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            {{- include "paqet.transportEnv" (dict "root" . "role" .Values.client) | nindent 12 }}
+            {{- include "paqet.clientEnv" . | nindent 12 }}
           securityContext:
             {{- include "paqet.transportSecurity" (dict "root" . "role" .Values.client) | nindent 12 }}
           startupProbe:
@@ -78,5 +106,14 @@ spec:
       {{- if $tunnel }}
       volumes:
         {{- include "paqet.clientVolumes" . | nindent 8 }}
+        {{- if eq (include "paqet.testProvisions" .) "true" }}
+        - name: node-api
+          secret:
+            secretName: {{ .Values.nodeApi.secretName }}
+            defaultMode: 0440
+            items:
+              - {key: tls.crt, path: tls.crt}
+              - {key: token, path: token}
+        {{- end }}
       {{- end }}
 {{- end }}

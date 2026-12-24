@@ -79,11 +79,9 @@ spec:
             - name: secrets
               mountPath: /etc/paqet/secrets
               readOnly: true
-            {{- if .Values.transportTLS.enabled }}
             - name: transport-tls
               mountPath: /etc/paqet/transport-tls
               readOnly: true
-            {{- end }}
             {{- if .Values.nodeApi.enabled }}
             - name: node-api
               mountPath: /etc/paqet/node-api
@@ -108,12 +106,10 @@ spec:
           secret:
             secretName: {{ .Values.server.secretName }}
             defaultMode: 0440
-        {{- if .Values.transportTLS.enabled }}
         - name: transport-tls
           secret:
             secretName: {{ .Values.transportTLS.secretName }}
             defaultMode: 0440
-        {{- end }}
         {{- if .Values.nodeApi.enabled }}
         - name: node-api
           secret:

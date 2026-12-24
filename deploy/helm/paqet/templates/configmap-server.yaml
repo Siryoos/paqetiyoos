@@ -27,12 +27,10 @@ data:
         block: aes-128-gcm
         key_file: "/etc/paqet/secrets/{{ .Values.server.kcpKeyFile }}"
         replay_guard: true
-{{- if .Values.transportTLS.enabled }}
       tls:
         enabled: true
         cert_file: /etc/paqet/transport-tls/tls.crt
         key_file: /etc/paqet/transport-tls/tls.key
-{{- end }}
     security:
       strict: true
     accounts:

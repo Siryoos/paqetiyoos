@@ -52,9 +52,18 @@ spec:
       ports:
         - {port: {{ .Values.server.metricsRelayPort }}, protocol: TCP}
     {{- end }}
-    {{- if and .Values.nodeApi.enabled .Values.nodeApi.allowedFrom }}
+    {{- $testApi := eq (include "paqet.testProvisions" .) "true" }}
+    {{- if and .Values.nodeApi.enabled (or .Values.nodeApi.allowedFrom $testApi) }}
     - from:
-        {{- toYaml .Values.nodeApi.allowedFrom | nindent 8 }}
+        {{- with .Values.nodeApi.allowedFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if $testApi }}
+        - podSelector:
+            matchLabels:
+              {{- include "paqet.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: test
+        {{- end }}
       ports:
         - {port: {{ .Values.nodeApi.port }}, protocol: TCP}
     {{- end }}
@@ -125,6 +134,9 @@ spec:
               app.kubernetes.io/component: server
       ports:
         - {port: {{ .Values.server.port }}, protocol: TCP}
+        {{- if eq (include "paqet.testProvisions" .) "true" }}
+        - {port: {{ .Values.nodeApi.port }}, protocol: TCP}
+        {{- end }}
 {{- end }}
 {{- if .Values.testServer.enabled }}
 ---

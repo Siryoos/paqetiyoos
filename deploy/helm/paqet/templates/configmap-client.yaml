@@ -29,13 +29,12 @@ data:
         mode: fast
         block: aes-128-gcm
         key_file: "/etc/paqet/secrets/{{ .Values.client.kcpKeyFile }}"
-{{- if .Values.transportTLS.enabled }}
       tls:
         enabled: true
-        server_spki_sha256:
-{{- range .Values.transportTLS.serverSPKISHA256 }}
-          - {{ . | quote }}
-{{- end }}
+{{- if .Values.transportTLS.serverSPKISHA256 }}
+        server_spki_sha256: {{ .Values.transportTLS.serverSPKISHA256 | toJson }}
+{{- else }}
+        server_spki_sha256: [__SERVER_SPKI_SHA256__]
 {{- end }}
     security:
       strict: true

@@ -3,6 +3,9 @@
 # enforced. Pass cluster-specific values (Prometheus selector labels, tighter
 # deny ranges) in a second, uncommitted -f file.
 server:
+  runtimeAccounts:
+    persistence:
+      enabled: false # synthetic counters; nothing to keep
   egress:
     denyPrivate: false # the test server is a pod
     denyCIDRs:
