@@ -295,3 +295,112 @@ func TestIdleConnectionIsNotSilent(t *testing.T) {
 	}
 	checkEcho(t, st)
 }
+
+type countPacketConn struct {
+	net.PacketConn
+	bulk  atomic.Int64
+	small atomic.Int64
+}
+
+func (c *countPacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {
+	if len(b) >= minDataPacket {
+		c.bulk.Add(1)
+	} else {
+		c.small.Add(1)
+	}
+	return len(b), nil
+}
+
+func TestSilentPeerSuppressesBulkPackets(t *testing.T) {
+	t.Parallel()
+	dst := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 41234}
+	sink := &countPacketConn{}
+	pa := &peerActivity{PacketConn: sink}
+	lh, forget := pa.watch(dst, 50*time.Millisecond)
+	defer forget()
+
+	bulk := make([]byte, minDataPacket+100)
+	small := make([]byte, 64)
+
+	// Before first packet heard, silence() is 0: bulk passes.
+	pa.WriteTo(bulk, dst)
+	if sink.bulk.Load() != 1 {
+		t.Fatalf("expected initial bulk packet to pass, got %d", sink.bulk.Load())
+	}
+
+	// Mark peer heard, wait past suppressAfter: bulk is suppressed, small still passes.
+	lh.touch()
+	time.Sleep(70 * time.Millisecond)
+	pa.WriteTo(bulk, dst)
+	pa.WriteTo(small, dst)
+	if sink.bulk.Load() != 1 {
+		t.Fatalf("expected bulk packet suppressed after silence, got %d", sink.bulk.Load())
+	}
+	if sink.small.Load() != 1 {
+		t.Fatalf("expected small control packet to pass during silence, got %d", sink.small.Load())
+	}
+
+	// Hearing from the peer resumes bulk packets immediately.
+	lh.touch()
+	pa.WriteTo(bulk, dst)
+	if sink.bulk.Load() != 2 {
+		t.Fatalf("expected bulk packet to resume after peer activity, got %d", sink.bulk.Load())
+	}
+}
+
+func TestRetransGuardBoundsSpuriousStorms(t *testing.T) {
+	t.Parallel()
+	var srtt atomic.Int32
+	srtt.Store(200) // fast/shallow-buffer path
+	g := newRetransGuard(srtt.Load, 1350, 64, 0, 0)
+
+	// Drain initial 1.25*64 = 80 packets of credit.
+	for range 80 {
+		if !g.allow(1350) {
+			t.Fatal("initial credit window unexpectedly denied")
+		}
+	}
+	// While SRTT < retransGuardSRTTMs, fast/shallow-buffer links are never throttled.
+	for range 100 {
+		if !g.allow(1350) {
+			t.Fatal("fast path (srtt < 1200ms) must not be throttled")
+		}
+	}
+
+	// Once SRTT indicates a standing multi-second queue, excess retransmissions are bounded.
+	srtt.Store(2500)
+	if !g.allow(1350) { // first trickle allowed
+		t.Fatal("expected first recovery trickle packet")
+	}
+	if g.allow(1350) { // immediate storm burst denied
+		t.Fatal("expected spurious burst to be denied when srtt >= 1200ms and credit empty")
+	}
+
+	// Incoming peer ACK clocks recovery credit immediately.
+	g.onRecv()
+	if !g.allow(1350) {
+		t.Fatal("expected ACK-clocked recovery packet to be allowed")
+	}
+
+	// Paying off initDebt (64*1350) then advancing refills at 1.35x.
+	g.onWrite(64 * 1350)
+	if g.allow(1350) {
+		t.Fatal("initDebt writes should not refill credit")
+	}
+	g.onWrite(10 * 1350)
+	allowed := 0
+	for range 20 {
+		if g.allow(1350) {
+			allowed++
+		}
+	}
+	if allowed != 13 { // floor(10 * 1.35) = 13
+		t.Fatalf("expected 13 refilled packets after 10 accepted, got %d", allowed)
+	}
+
+	// setWnd scales maxCredit cleanly.
+	g.setWnd(128)
+	if g.maxCredit != 128*1350*5/4 {
+		t.Fatalf("unexpected maxCredit after setWnd: %d", g.maxCredit)
+	}
+}

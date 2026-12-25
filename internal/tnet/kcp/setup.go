@@ -53,9 +53,20 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 		setup.Sndwnd = limiter.wnd
 	}
 	aplConf(conn, &setup)
-	heard, forget := peers.watch(conn.RemoteAddr())
-	transport, err := establish(conn, cfg.TLS, client)
+	heard, forget := peers.watch(conn.RemoteAddr(), max(silenceSuppress, 3*cfg.Smuxkalive/2))
+	var guard *retransGuard
+	var unguard func()
+	if !cfg.AdaptiveSndwnd {
+		guard = newRetransGuard(conn.GetSRTT, cfg.MTU, cfg.Sndwnd, cfg.Dshard, cfg.Pshard)
+		key := peerKey(conn.RemoteAddr())
+		peers.paces.Store(key, guard)
+		unguard = func() { peers.paces.CompareAndDelete(key, guard) }
+	}
+	transport, err := establish(conn, cfg.TLS, client, guard)
 	if err != nil {
+		if unguard != nil {
+			unguard()
+		}
 		forget()
 		conn.Close()
 		return nil, fmt.Errorf("kcp: %w", err)
@@ -70,16 +81,25 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 	}
 	sess, err := newSession(transport, smuxConf(cfg))
 	if err != nil {
+		if unguard != nil {
+			unguard()
+		}
 		forget()
 		conn.Close()
 		return nil, fmt.Errorf("kcp: failed to create smux session: %w", err)
 	}
 	done := make(chan struct{})
 	c := &Conn{
-		UDPSession: conn, Session: sess, stopAuto: autoStop(conn, cfg, limiter),
+		UDPSession: conn, Session: sess, stopAuto: autoStop(conn, cfg, limiter, guard),
 		heard:         heard,
 		takeoverAfter: max(takeoverSilence, 5*cfg.Smuxkalive),
-		stopWatch:     sync.OnceFunc(func() { close(done); forget() }),
+		stopWatch: sync.OnceFunc(func() {
+			close(done)
+			forget()
+			if unguard != nil {
+				unguard()
+			}
+		}),
 	}
 	if limiter != nil {
 		key := peerKey(conn.RemoteAddr())
@@ -97,8 +117,11 @@ func newConn(conn *kcp.UDPSession, cfg *conf.KCP, peers *peerActivity, client bo
 }
 
 // establish returns what smux runs on: the KCP session or TLS on top of it.
-func establish(conn *kcp.UDPSession, cfg *tls.Config, client bool) (io.ReadWriteCloser, error) {
+func establish(conn *kcp.UDPSession, cfg *tls.Config, client bool, guard *retransGuard) (io.ReadWriteCloser, error) {
 	var raw kcpStream = conn
+	if guard != nil {
+		raw = &guardedStream{kcpStream: conn, guard: guard}
+	}
 	if !client {
 		first := make([]byte, 1)
 		conn.SetReadDeadline(time.Now().Add(firstByteTimeout))
@@ -106,7 +129,7 @@ func establish(conn *kcp.UDPSession, cfg *tls.Config, client bool) (io.ReadWrite
 			return nil, fmt.Errorf("no data on a new session: %w", err)
 		}
 		conn.SetReadDeadline(time.Time{})
-		raw = &prefixed{UDPSession: conn, prefix: first}
+		raw = &prefixed{kcpStream: raw, prefix: first}
 	}
 	if cfg == nil {
 		return raw, nil
@@ -127,9 +150,27 @@ type kcpStream interface {
 	WriteBuffers(v [][]byte) (int, error) // used by smux
 }
 
+// guardedStream notifies retransGuard of bytes accepted by the KCP session.
+type guardedStream struct {
+	kcpStream
+	guard *retransGuard
+}
+
+func (g *guardedStream) Write(b []byte) (int, error) {
+	n, err := g.kcpStream.Write(b)
+	g.guard.onWrite(n)
+	return n, err
+}
+
+func (g *guardedStream) WriteBuffers(v [][]byte) (int, error) {
+	n, err := g.kcpStream.WriteBuffers(v)
+	g.guard.onWrite(n)
+	return n, err
+}
+
 // prefixed returns prefix before the data of the session. It has one reader.
 type prefixed struct {
-	*kcp.UDPSession
+	kcpStream
 	prefix []byte
 }
 
@@ -139,7 +180,7 @@ func (p *prefixed) Read(b []byte) (int, error) {
 		p.prefix = p.prefix[n:]
 		return n, nil
 	}
-	return p.UDPSession.Read(b)
+	return p.kcpStream.Read(b)
 }
 
 func handshake(conn net.Conn, cfg *tls.Config, client bool) (io.ReadWriteCloser, error) {

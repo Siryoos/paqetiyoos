@@ -49,11 +49,11 @@ func smuxConf(cfg *conf.KCP) *smux.Config {
 }
 
 // autoStop starts adaptive window sizing for conn when enabled in cfg.
-func autoStop(conn *kcp.UDPSession, cfg *conf.KCP, l *sndLimiter) func() {
+func autoStop(conn *kcp.UDPSession, cfg *conf.KCP, l *sndLimiter, g *retransGuard) func() {
 	if cfg.AutoWndMbps <= 0 {
 		return nil
 	}
 	a := defaultAuto
 	a.TargetMbps, a.Max = cfg.AutoWndMbps, cfg.AutoWndMax
-	return startAuto(conn, cfg.MTU, cfg.Sndwnd, cfg.Rcvwnd, a, l)
+	return startAuto(conn, cfg.MTU, cfg.Sndwnd, cfg.Rcvwnd, a, l, g)
 }

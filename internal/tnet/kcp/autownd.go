@@ -149,13 +149,16 @@ func registerAutoMetrics() {
 	})
 }
 
-func startAuto(s *kcp.UDPSession, mtu, sndFloor, rcvFloor int, a autoCfg, l *sndLimiter) func() {
+func startAuto(s *kcp.UDPSession, mtu, sndFloor, rcvFloor int, a autoCfg, l *sndLimiter, g *retransGuard) func() {
 	registerAutoMetrics()
 	floor := min(sndFloor, rcvFloor)
 	stop := make(chan struct{})
 	var once sync.Once
 	go runAuto(s, func(w int) {
 		snd := max(w, sndFloor)
+		if g != nil {
+			g.setWnd(snd)
+		}
 		if l != nil { // l applies the send window within this limit
 			l.max.Store(int32(snd))
 			snd = 0
