@@ -1,6 +1,8 @@
 package accounts
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -65,4 +67,57 @@ func TestSilentSessionIsReplaced(t *testing.T) {
 	if n := m.ActiveSessions(); n != 3 || m.Replaced.Load() != 2 {
 		t.Fatalf("%d sessions, %d replaced", n, m.Replaced.Load())
 	}
+}
+
+func TestLoweredSessionLimitClosesExcess(t *testing.T) {
+	m, err := New(conf.Accounts{Enabled: true, StateDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	generation := int64(0)
+	put := func(id string, limit int) {
+		t.Helper()
+		generation++
+		sum := sha256.Sum256([]byte("tok"))
+		if _, _, err := m.Put(id, Spec{Generation: generation, TokenSHA256: []string{hex.EncodeToString(sum[:])}, MaxSessions: limit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("a", 4)
+	put("b", 4)
+	auth := func(id string, silent time.Duration) *fakeConn {
+		t.Helper()
+		c := &fakeConn{silent: silent}
+		if _, err := m.Authenticate(id, "tok", c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	oldest, silent, middle, newest := auth("a", 0), auth("a", 11*time.Second), auth("a", 0), auth("a", 0)
+	other := []*fakeConn{auth("b", 0), auth("b", 0)}
+	open := func(step string, want ...bool) {
+		t.Helper()
+		for i, c := range []*fakeConn{oldest, silent, middle, newest} {
+			if c.closed.Load() == want[i] {
+				t.Fatalf("%s: session %d closed=%v", step, i, c.closed.Load())
+			}
+		}
+		if other[0].closed.Load() || other[1].closed.Load() {
+			t.Fatalf("%s: a session of another account was closed", step)
+		}
+	}
+
+	put("a", 3) // the silent one goes first
+	open("three", true, false, true, true)
+	put("a", 1) // then the newest
+	open("one", true, false, false, false)
+	if n := m.ActiveSessions(); n != 3 {
+		t.Fatalf("%d sessions", n)
+	}
+	if _, err := m.Authenticate("a", "tok", &fakeConn{}); !errors.Is(err, ErrSessionLimit) {
+		t.Fatalf("limit after lowering: %v", err)
+	}
+	put("a", 0) // no limit closes nothing
+	open("unlimited", true, false, false, false)
 }

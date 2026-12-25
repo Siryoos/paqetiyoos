@@ -104,6 +104,7 @@ type Session struct {
 	acct   *account
 	hash   [sha256.Size]byte // token hash it authenticated with
 	closer io.Closer
+	seq    uint64 // registration order
 }
 
 // Manager owns the accounts. All methods are safe for concurrent use, and the
@@ -126,6 +127,7 @@ type Manager struct {
 	mu       sync.Mutex
 	accounts map[string]*account
 	sessions map[*Session]struct{}
+	seq      uint64 // of the newest session
 
 	// storeMu serialises state changes and writes, so the file always holds the
 	// newest snapshot. It is taken before mu. store is nil for static accounts.
@@ -299,7 +301,8 @@ func (m *Manager) authenticate(id, token string, closer io.Closer) (s *Session, 
 	}
 	a.sessions++
 	a.lastSeen = now
-	s = &Session{mgr: m, acct: a, hash: sum, closer: closer}
+	m.seq++
+	s = &Session{mgr: m, acct: a, hash: sum, closer: closer, seq: m.seq}
 	m.sessions[s] = struct{}{}
 	return s, replaced, nil
 }
@@ -325,7 +328,8 @@ func (m *Manager) release(s *Session) {
 }
 
 // takeInvalid unregisters and returns the sessions that their account's
-// current state no longer permits, limited to one account unless only is nil.
+// current state no longer permits, including those above a lowered session
+// limit, limited to one account unless only is nil.
 // The caller holds mu and passes the result to closeSessions after unlocking.
 func (m *Manager) takeInvalid(only *account) []*Session {
 	now := m.now()
@@ -337,6 +341,44 @@ func (m *Manager) takeInvalid(only *account) []*Session {
 		if s.acct.check(now) != nil || !s.acct.policy.Load().match(s.hash) {
 			m.release(s)
 			out = append(out, s)
+		}
+	}
+	return append(out, m.takeExcess(only)...)
+}
+
+// takeExcess unregisters and returns the sessions above the session limit of
+// their account. Sessions that are silent long enough to be replaced go first,
+// then the newest, so that the peers that were connected first stay whole.
+// The caller holds mu.
+func (m *Manager) takeExcess(only *account) []*Session {
+	type candidate struct {
+		s      *Session
+		silent time.Duration // 0 unless replaceable
+	}
+	over := map[*account][]candidate{}
+	for s := range m.sessions {
+		if only != nil && s.acct != only {
+			continue
+		}
+		if limit := s.acct.policy.Load().MaxSessions; limit <= 0 || s.acct.sessions <= limit {
+			continue
+		}
+		c := candidate{s: s}
+		if q, ok := s.closer.(silencer); ok {
+			if d, replaceable := q.Silence(); replaceable {
+				c.silent = d
+			}
+		}
+		over[s.acct] = append(over[s.acct], c)
+	}
+	var out []*Session
+	for a, list := range over {
+		slices.SortFunc(list, func(x, y candidate) int {
+			return cmp.Or(cmp.Compare(y.silent, x.silent), cmp.Compare(y.s.seq, x.s.seq))
+		})
+		for _, c := range list[:a.sessions-a.policy.Load().MaxSessions] {
+			m.release(c.s)
+			out = append(out, c.s)
 		}
 	}
 	return out
@@ -353,7 +395,7 @@ func closeSessions(list []*Session) {
 }
 
 // Sweep closes the sessions of accounts that have become disabled, expired or
-// over quota, and returns their number.
+// over quota, and those above a session limit, and returns their number.
 func (m *Manager) Sweep() int {
 	if m == nil {
 		return 0
@@ -374,7 +416,7 @@ func (m *Manager) Run(ctx context.Context) {
 		select {
 		case <-sweep.C:
 			if n := m.Sweep(); n > 0 {
-				flog.Infof("accounts: closed %d session(s) of disabled, expired or over-quota accounts", n)
+				flog.Infof("accounts: closed %d session(s) of disabled, expired, over-quota or over-limit accounts", n)
 			}
 		case <-flush.C:
 			if err := m.Flush(); err != nil {

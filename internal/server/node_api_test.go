@@ -126,7 +126,10 @@ func TestNodeAPIContract(t *testing.T) {
 	_, api := runtimeServer(t, t.TempDir())
 
 	info := api.call("GET", "/v1/info", "", 200)
-	hasKeys(t, info, "api_version", "instance_id", "epoch", "version", "started_at", "ready", "exits", "capacity", "load")
+	hasKeys(t, info, "api_version", "instance_id", "epoch", "version", "started_at", "ready", "exits", "capacity", "load", "features")
+	if f := fmt.Sprint(info["features"]); f != "[session_takeover session_trim]" {
+		t.Errorf("features: %s", f)
+	}
 	hasKeys(t, info["capacity"].(map[string]any), "max_accounts", "max_streams")
 	hasKeys(t, info["load"].(map[string]any), "accounts", "active_sessions", "open_streams")
 	hasKeys(t, info["exits"].([]any)[0].(map[string]any), "tag", "label", "country", "kind")

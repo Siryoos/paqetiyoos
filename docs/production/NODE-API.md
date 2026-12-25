@@ -66,7 +66,12 @@ Errors: `{"error":{"code":"...","message":"..."}}`. Codes: 400
      "started_at":"RFC3339","ready":true,
      "exits":[{"tag":"direct","label":"...","country":"DE","kind":"direct"}],
      "capacity":{"max_accounts":0,"max_streams":4096},
+     "features":["session_takeover","session_trim"],
      "load":{"accounts":3,"active_sessions":2,"open_streams":9}}
+
+`features` is additive: a node that omits it, or omits a name, may lack that
+behaviour. `session_takeover` is section 10 item 2. `session_trim` means that a
+state with a lower `max_sessions` closes the sessions above it.
 
 `instance_id` is stable for the life of the state directory. `epoch` identifies
 one run of counters: it changes only when counters restart from zero (state
@@ -89,7 +94,9 @@ lost or restored). It does NOT change on a process restart.
 - State is fsynced before the response. Response is the account document.
 - Sessions of that account that the new state no longer permits (disabled,
   expired, over quota, token hash removed) are closed before the response.
-  No other account's session is touched. Limit changes apply to live sessions.
+  No other account's session is touched. Limit changes apply to live sessions:
+  above a lowered `max_sessions`, replaceable silent sessions are closed first,
+  then the newest ones. `max_sessions` 0 closes none.
 
 `allowed_exits` covers every stream type. Streams that name no exit (PTCP,
 PTCPA) and all UDP leave directly from the node, so they need an exit of kind

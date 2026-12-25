@@ -203,6 +203,13 @@ func fail(w http.ResponseWriter, err error) {
 	}
 }
 
+// nodeFeatures names behaviour of API version 1 that a controller may rely on.
+// A node that does not list a name may lack the behaviour (NODE-API section 4).
+var nodeFeatures = []string{
+	"session_takeover", // at max_sessions a silent session is replaced (section 10)
+	"session_trim",     // lowering max_sessions closes the sessions above it
+}
+
 func (s *Server) apiInfo(w http.ResponseWriter, _ *http.Request) {
 	type capacity struct {
 		MaxAccounts int `json:"max_accounts"` // 0 = no fixed limit
@@ -224,10 +231,12 @@ func (s *Server) apiInfo(w http.ResponseWriter, _ *http.Request) {
 		Ready      bool       `json:"ready"`
 		Exits      []exitInfo `json:"exits"`
 		Capacity   capacity   `json:"capacity"`
+		Features   []string   `json:"features"`
 		Load       load       `json:"load"`
 	}{
 		1, instance, epoch, s.Version, s.startedAt.UTC().Truncate(time.Second), s.Ready(), s.exitList(nil),
 		capacity{MaxStreams: s.cfg.Egress.MaxStreams},
+		nodeFeatures,
 		load{mgr.Configured(), mgr.ActiveSessions(), s.streamsOpen.Load()},
 	})
 }
