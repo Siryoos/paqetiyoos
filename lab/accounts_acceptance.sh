@@ -320,16 +320,21 @@ else check max_sessions_refuses_second 0 "server or client did not start"; fi
 
 # ---- max_sessions equal to transport.conn: there is no spare slot, so a client that vanished must be replaced
 reconnect_full() { # check-name what: starts a 4-connection client over the silent sessions of the one just killed
-  local t0 up=0 r="" s=""
+  # The session count alone proves nothing here: it includes the dead client's. All 4 must have authenticated anew.
+  local t0 first="" full="" a0 a1 r=""
+  a0=$(smetric paqet_account_auth_success_total)
   kill -9 "$CLI_PID"; wait "$CLI_PID" 2>/dev/null; CLI_PID=""; t0=$(date +%s)
   if start_client acct-e e "" 4; then
     while [ $(($(date +%s) - t0)) -lt 75 ]; do
-      s=$(smetric paqet_accounts_active_sessions); r=$(fetch -dir down -size 65536 -conns 8 -repeat 1 -timeout 10s)
-      [ "$s" = 4 ] && jq_ok "$r" "ok == 8 and fail == 0" && { up=1; break; }
+      r=$(fetch -dir down -size 65536 -conns 8 -repeat 1 -timeout 10s); a1=$(smetric paqet_account_auth_success_total)
+      if jq_ok "$r" "ok == 8 and fail == 0"; then
+        [ -n "$first" ] || first=$(($(date +%s) - t0))
+        num_gt "$a1" "$((a0 + 3))" && { full=$(($(date +%s) - t0)); break; }
+      fi
       sleep 1
     done
   fi
-  check "$1" "$(yes_if eval '[ $up = 1 ] && num_gt "$(smetric paqet_account_sessions_replaced_total)" 0')" "$2: all 4 sessions and 8 of 8 transfers after $(($(date +%s) - t0)) s; sessions=$s; $r"
+  check "$1" "$(yes_if [ -n "$full" ])" "$2: traffic after ${first:-never} s, all 4 sessions after ${full:-never} s; auth_success $a0 -> $a1; $r"
 }
 if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 4}" && start_client acct-e e "" 4; then
   reconnect_full full_limit_reconnect_after_kill "same address"
@@ -410,10 +415,11 @@ elif rm -rf "$W/state" && mkdir -m 700 "$W/state" && start_server runtime; then
       ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli3.yaml" >"$W/cli-rt-l.log" 2>&1 &
       other=$!
       n=0; for _ in $(seq 1 75); do n=$(doc "$(api GET /v1/accounts/rt-l)" | jq -r .active_sessions); [ "$n" = 4 ] && break; sleep 0.2; done
-      x=$(put rt-l d 2 '"max_sessions":2'); sleep 3
-      m=$(doc "$(api GET /v1/accounts/rt-l)" | jq -r .active_sessions)
+      x=$(put rt-l d 2 '"max_sessions":2')
+      m=$(doc "$x" | jq -r .active_sessions)
       r=$(fetch -dir down -size 262144 -conns 4 -repeat 1 -timeout 20s)
-      refused=$(grep -c "status 4[^0-9]" "$W/cli-rt-l.log")
+      # there is no close signal: the other client notices by silence, then asks again and is refused
+      refused=0; for _ in $(seq 1 200); do refused=$(grep -c "status 4[^0-9]" "$W/cli-rt-l.log"); [ "$refused" -gt 0 ] && break; sleep 0.2; done
       check lowered_limit_closes_live_sessions "$(yes_if eval '[ "$n" = 4 ] && [ "$(code "$x")" = 200 ] && [ "$m" = 2 ] && [ "$refused" -gt 0 ] && jq_ok "$r" "ok == 4 and fail == 0"')" "sessions $n -> $m, second client refusals=$refused, first client: $r"
       stop_client; stop "$other"
     else check lowered_limit_closes_live_sessions 0 "client did not start"; fi
