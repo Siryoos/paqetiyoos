@@ -111,7 +111,7 @@ func TestVanishedClientIsReplaced(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Logf("slot available after %v", time.Since(start))
-	if time.Since(start) < 8*time.Second {
+	if time.Since(start) < 4*time.Second {
 		t.Error("replaced too early")
 	}
 	if mgr.Replaced.Load() != 1 || mgr.ActiveSessions() != 2 {

@@ -319,29 +319,55 @@ if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 1}" &&
 else check max_sessions_refuses_second 0 "server or client did not start"; fi
 
 # ---- max_sessions equal to transport.conn: there is no spare slot, so a client that vanished must be replaced
-reconnect_full() { # check-name what: starts a 4-connection client over the silent sessions of the one just killed
-  # The session count alone proves nothing here: it includes the dead client's. All 4 must have authenticated anew.
-  local t0 first="" full="" a0 a1 r=""
+net_loss() { # percent, both directions
+  ip netns exec cli tc qdisc replace dev c0 root netem delay $((RTT_MS / 2))ms loss "$1%" limit 3000 rate "${RATE_MBPS}mbit"
+  ip netns exec srv tc qdisc replace dev s0 root netem delay $((RTT_MS / 2))ms loss "$1%" limit 3000 rate "${RATE_MBPS}mbit"
+}
+reconnect_full() { # check-name what conn: a new client over the silent sessions of the one just killed
+  # The session count alone proves nothing: it includes the dead client's. All must have authenticated anew.
+  local n=$3 t0 first="" full="" a0 a1 r="" s most=0
   a0=$(smetric paqet_account_auth_success_total)
-  kill -9 "$CLI_PID"; wait "$CLI_PID" 2>/dev/null; CLI_PID=""; t0=$(date +%s)
-  if start_client acct-e e "" 4; then
-    while [ $(($(date +%s) - t0)) -lt 75 ]; do
+  kill -9 "$CLI_PID"; wait "$CLI_PID" 2>/dev/null; CLI_PID=""; t0=$(date +%s%N)
+  if start_client acct-e e "" "$n"; then
+    while [ $((($(date +%s%N) - t0) / 1000000000)) -lt 75 ]; do
+      s=$(smetric paqet_accounts_active_sessions); num_gt "$s" "$most" && most=$s
       r=$(fetch -dir down -size 65536 -conns 8 -repeat 1 -timeout 10s); a1=$(smetric paqet_account_auth_success_total)
       if jq_ok "$r" "ok == 8 and fail == 0"; then
-        [ -n "$first" ] || first=$(($(date +%s) - t0))
-        num_gt "$a1" "$((a0 + 3))" && { full=$(($(date +%s) - t0)); break; }
+        [ -n "$first" ] || first=$((($(date +%s%N) - t0) / 1000000))
+        num_gt "$a1" "$((a0 + n - 1))" && { full=$((($(date +%s%N) - t0) / 1000000)); break; }
       fi
-      sleep 1
+      sleep 0.2
     done
   fi
-  check "$1" "$(yes_if [ -n "$full" ])" "$2: traffic after ${first:-never} s, all 4 sessions after ${full:-never} s; auth_success $a0 -> $a1; $r"
+  check "$1" "$(yes_if eval '[ -n "$full" ] && [ "$most" -le "$n" ]')" "$2, conn=$n: traffic after ${first:-never} ms, all sessions after ${full:-never} ms; most sessions seen $most"
 }
-if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 4}" && start_client acct-e e "" 4; then
-  reconnect_full full_limit_reconnect_after_kill "same address"
-  ip -n cli addr add 10.9.0.3/24 dev c0
-  CLI_ADDR=10.9.0.3 reconnect_full full_limit_reconnect_from_new_address "new address"
-  stop_client; ip -n cli addr del 10.9.0.3/24 dev c0
-else check full_limit_reconnect_after_kill 0 "server or client did not start"; fi
+for n in 1 4; do
+  if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: $n}" && start_client acct-e e "" "$n"; then
+    ip -n cli addr add 10.9.0.3/24 dev c0
+    for i in 1 2 3; do
+      reconnect_full "full_limit_kill_conn${n}_$i" "same address" "$n"
+      CLI_ADDR=10.9.0.3 reconnect_full "full_limit_new_address_conn${n}_$i" "new address" "$n"
+    done
+    net_loss 10
+    reconnect_full "full_limit_kill_loss10_conn$n" "10 % loss" "$n"
+    net_loss "$LOSS"
+    stop_client; ip -n cli addr del 10.9.0.3/24 dev c0
+  else check "full_limit_kill_conn${n}_1" 0 "server or client did not start"; fi
+done
+# Two live clients and one slot, for a minute on a lossy link: the first keeps it, the limit holds.
+if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 1}" && start_client acct-e e; then
+  net_loss 10
+  client_config "$W/cli3.yaml" acct-e e "" 1 1081 9102 8082
+  ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli3.yaml" >"$W/cli-second.log" 2>&1 &
+  other=$!
+  most=0; t0=$(date +%s)
+  while [ $(($(date +%s) - t0)) -lt 60 ]; do s=$(smetric paqet_accounts_active_sessions); num_gt "$s" "$most" && most=$s; sleep 0.5; done
+  v=$(smetric paqet_account_sessions_replaced_total)
+  net_loss "$LOSS"
+  r=$(fetch -dir down -size 262144 -conns 1 -repeat 1)
+  check live_client_not_evicted "$(yes_if eval '[ "$most" = 1 ] && [ "$v" = 0 ] && jq_ok "$r" "ok == 1"')" "60 s at 10 % loss: most sessions $most, replaced $v; first client: $r"
+  stop "$other"; stop_client
+else check live_client_not_evicted 0 "server or client did not start"; fi
 
 # ---- bandwidth: 800 kbit/s. Up to one second of burst is allowed, hence the 1.15 Mbit/s ceiling over about 10 s or more.
 BW="    - {id: acct-e, token_file: $K/e.token, max_streams: 32, max_sessions: 8, bandwidth_kbps: 800}"

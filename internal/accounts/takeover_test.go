@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -120,4 +121,124 @@ func TestLoweredSessionLimitClosesExcess(t *testing.T) {
 	}
 	put("a", 0) // no limit closes nothing
 	open("unlimited", true, false, false, false)
+}
+
+// peer is a connection with a clock: silent since since, or since its last
+// keepalive when every is set.
+type peer struct {
+	fakeConn
+	since time.Time
+	every time.Duration
+}
+
+func (p *peer) Silence() (time.Duration, bool) {
+	d := time.Since(p.since)
+	if p.every > 0 {
+		d %= p.every
+	}
+	return d, d >= time.Hour // never replaceable at once
+}
+
+func TestNewSessionWaitsForAGoneOne(t *testing.T) {
+	defer func(a, b time.Duration) { confirmSilence, confirmPoll = a, b }(confirmSilence, confirmPoll)
+	confirmSilence, confirmPoll = 600*time.Millisecond, 20*time.Millisecond
+	m, err := New(conf.Accounts{Enabled: true, List: []conf.Account{mkAccount("a", "tok-a", func(a *conf.Account) { a.MaxSessions = 2 })}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := func(every time.Duration) (*peer, *Session, error) {
+		p := &peer{since: time.Now(), every: every}
+		s, err := m.Authenticate("a", "tok-a", p)
+		return p, s, err
+	}
+	// several authenticates n connections at once and returns how many got in
+	// and how long the slowest answer took.
+	several := func(n int) (ok int64, took time.Duration) {
+		var got atomic.Int64
+		var wg sync.WaitGroup
+		start := time.Now()
+		for range n {
+			wg.Go(func() {
+				if _, _, err := auth(100 * time.Millisecond); err == nil {
+					got.Add(1)
+				} else if !errors.Is(err, ErrSessionLimit) {
+					t.Error(err)
+				}
+				if n := m.ActiveSessions(); n > 2 {
+					t.Errorf("%d sessions, limit 2", n)
+				}
+			})
+		}
+		wg.Wait()
+		return got.Load(), time.Since(start)
+	}
+
+	// Live peers keep their slots however many ask.
+	live1, s1, _ := auth(100 * time.Millisecond)
+	live2, s2, err := auth(100 * time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, took := several(4); ok != 0 || took > confirmSilence {
+		t.Fatalf("%d replaced a live session, refused after %s", ok, took)
+	}
+	if live1.closed.Load() || live2.closed.Load() {
+		t.Fatal("closed a live session")
+	}
+	m.Release(s1)
+	m.Release(s2)
+
+	// Both peers vanish: two new sessions take both places at the same time.
+	gone1, _, _ := auth(0)
+	gone2, _, err := auth(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok, took := several(3)
+	if ok != 2 || !gone1.closed.Load() || !gone2.closed.Load() {
+		t.Fatalf("%d got in, closed %v %v", ok, gone1.closed.Load(), gone2.closed.Load())
+	}
+	if took < confirmSilence/2 || took > 2*confirmSilence {
+		t.Fatalf("took %s, confirmation is %s", took, confirmSilence)
+	}
+	if n := m.ActiveSessions(); n != 2 || m.Replaced.Load() != 2 {
+		t.Fatalf("%d sessions, %d replaced", n, m.Replaced.Load())
+	}
+}
+
+func TestExpiredLeaseEndsService(t *testing.T) {
+	dir := t.TempDir()
+	m, err := New(conf.Accounts{Enabled: true, StateDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("tok"))
+	lease := time.Now().Add(time.Hour)
+	spec := Spec{Generation: 1, TokenSHA256: []string{hex.EncodeToString(sum[:])}, LeaseUntil: &lease}
+	if _, _, err := m.Put("a", spec); err != nil {
+		t.Fatal(err)
+	}
+	c := &fakeConn{}
+	if _, err := m.Authenticate("a", "tok", c); err != nil {
+		t.Fatal(err)
+	}
+	// Restarted while the controller is away: the lease still ends.
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if m, err = New(conf.Accounts{Enabled: true, StateDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	c = &fakeConn{}
+	if _, err := m.Authenticate("a", "tok", c); err != nil {
+		t.Fatal(err)
+	}
+	m.now = func() time.Time { return lease.Add(time.Second) }
+	if n := m.Sweep(); n != 1 || !c.closed.Load() {
+		t.Fatalf("closed %d, %v", n, c.closed.Load())
+	}
+	if _, err := m.Authenticate("a", "tok", &fakeConn{}); !errors.Is(err, ErrLease) {
+		t.Fatal(err)
+	}
 }

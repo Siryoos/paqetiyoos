@@ -66,12 +66,13 @@ Errors: `{"error":{"code":"...","message":"..."}}`. Codes: 400
      "started_at":"RFC3339","ready":true,
      "exits":[{"tag":"direct","label":"...","country":"DE","kind":"direct"}],
      "capacity":{"max_accounts":0,"max_streams":4096},
-     "features":["session_takeover","session_trim"],
+     "features":["session_takeover","session_trim","lease"],
      "load":{"accounts":3,"active_sessions":2,"open_streams":9}}
 
 `features` is additive: a node that omits it, or omits a name, may lack that
 behaviour. `session_takeover` is section 10 item 2. `session_trim` means that a
-state with a lower `max_sessions` closes the sessions above it.
+state with a lower `max_sessions` closes the sessions above it. `lease` means
+that the node understands `lease_until`.
 
 `instance_id` is stable for the life of the state directory. `epoch` identifies
 one run of counters: it changes only when counters restart from zero (state
@@ -83,6 +84,7 @@ lost or restored). It does NOT change on a process restart.
      "token_sha256":["<hex>"],          // 1..2 entries; 2 = rotation overlap
      "disabled":false,
      "expires_at":"RFC3339"|null,
+     "lease_until":"RFC3339",           // optional; feature "lease"
      "quota_total_bytes":123|null,      // absolute ceiling on `total` in this epoch
      "max_sessions":2,"max_streams":128,"bandwidth_kbps":0,
      "allowed_exits":["direct"]}        // empty = all
@@ -97,6 +99,11 @@ lost or restored). It does NOT change on a process restart.
   No other account's session is touched. Limit changes apply to live sessions:
   above a lowered `max_sessions`, replaceable silent sessions are closed first,
   then the newest ones. `max_sessions` 0 closes none.
+
+`lease_until` bounds how long the node serves the account without hearing from
+the controller. From that moment sessions are closed and new ones get status 4,
+which clients retry, until a newer state extends it. It is persisted, so it also
+ends service on a restarted node. `expires_at` stays the date that clients show.
 
 `allowed_exits` covers every stream type. Streams that name no exit (PTCP,
 PTCPA) and all UDP leave directly from the node, so they need an exit of kind
@@ -121,7 +128,7 @@ tombstones, with `"deleted":true` and status `disabled`)
     {"id":"...","generation":7,"disabled":false,"expires_at":null,
      "quota_total_bytes":null,"max_sessions":2,"max_streams":128,
      "bandwidth_kbps":0,"allowed_exits":[],"deleted":false,
-     "status":"active|disabled|expired|quota_exceeded",
+     "status":"active|disabled|expired|lease_expired|quota_exceeded",
      "active_sessions":1,"open_streams":3,"up":10,"down":20,
      "last_seen_at":null}
 
@@ -188,8 +195,11 @@ KCP has no close signal, so a slot is freed by whichever comes first:
 2. **Takeover.** If the account is at `max_sessions` and a valid token arrives,
    the server replaces the account's own session that has been silent longest,
    provided nothing was received from it for 10 s (at least 5 keepalive
-   intervals). Live sessions are never evicted: the newcomer gets status 4 and
-   retries. Counted in `paqet_account_sessions_replaced_total`.
+   intervals). Otherwise the newcomer is held while the server listens to the
+   old sessions, each waiting newcomer to a different one: a session heard from
+   meanwhile is live and stays, one silent for 5 s is replaced. The limit is
+   never exceeded. A live peer sends a keepalive every 2 s, so a second client
+   is normally refused (status 4) within about 2 s. Counted in `paqet_account_sessions_replaced_total`.
 3. **Silence.** Both sides close a connection on which no packet arrived for
    12 s (at least 6 keepalive intervals). Keepalives (`smuxkalive`, default 2 s)
    make a live peer answer, even when loss stalls in-order delivery. The rule

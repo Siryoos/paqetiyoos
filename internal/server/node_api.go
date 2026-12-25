@@ -208,6 +208,7 @@ func fail(w http.ResponseWriter, err error) {
 var nodeFeatures = []string{
 	"session_takeover", // at max_sessions a silent session is replaced (section 10)
 	"session_trim",     // lowering max_sessions closes the sessions above it
+	"lease",            // lease_until ends service without changing expires_at
 }
 
 func (s *Server) apiInfo(w http.ResponseWriter, _ *http.Request) {
