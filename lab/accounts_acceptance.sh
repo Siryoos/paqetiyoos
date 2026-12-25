@@ -171,7 +171,7 @@ log: {level: info}
 socks5: [{listen: "127.0.0.1:${6:-1080}"}]
 network:
   interface: c0
-  ipv4: {addr: "10.9.0.1:0", router_mac: "$SMAC"}
+  ipv4: {addr: "${CLI_ADDR:-10.9.0.1}:0", router_mac: "$SMAC"}
 server: {addr: "10.9.0.2:9999"}
 transport:
   protocol: kcp
@@ -318,6 +318,57 @@ if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 1}" &&
   check session_slot_released "$(yes_if eval '[ $up = 1 ] && jq_ok "$r" "ok == 1 and fail == 0"')" "reconnected after $(($(date +%s) - t0)) s; $r"
 else check max_sessions_refuses_second 0 "server or client did not start"; fi
 
+# ---- max_sessions equal to transport.conn: there is no spare slot, so a client that vanished must be replaced
+net_loss() { # percent, both directions
+  ip netns exec cli tc qdisc replace dev c0 root netem delay $((RTT_MS / 2))ms loss "$1%" limit 3000 rate "${RATE_MBPS}mbit"
+  ip netns exec srv tc qdisc replace dev s0 root netem delay $((RTT_MS / 2))ms loss "$1%" limit 3000 rate "${RATE_MBPS}mbit"
+}
+reconnect_full() { # check-name what conn: a new client over the silent sessions of the one just killed
+  # The session count alone proves nothing: it includes the dead client's. All must have authenticated anew.
+  local n=$3 t0 first="" full="" a0 a1 r="" s most=0
+  a0=$(smetric paqet_account_auth_success_total)
+  kill -9 "$CLI_PID"; wait "$CLI_PID" 2>/dev/null; CLI_PID=""; t0=$(date +%s%N)
+  if start_client acct-e e "" "$n"; then
+    while [ $((($(date +%s%N) - t0) / 1000000000)) -lt 75 ]; do
+      s=$(smetric paqet_accounts_active_sessions); num_gt "$s" "$most" && most=$s
+      r=$(fetch -dir down -size 65536 -conns 8 -repeat 1 -timeout 10s); a1=$(smetric paqet_account_auth_success_total)
+      if jq_ok "$r" "ok == 8 and fail == 0"; then
+        [ -n "$first" ] || first=$((($(date +%s%N) - t0) / 1000000))
+        num_gt "$a1" "$((a0 + n - 1))" && { full=$((($(date +%s%N) - t0) / 1000000)); break; }
+      fi
+      sleep 0.2
+    done
+  fi
+  check "$1" "$(yes_if eval '[ -n "$full" ] && [ "$most" -le "$n" ]')" "$2, conn=$n: traffic after ${first:-never} ms, all sessions after ${full:-never} ms; most sessions seen $most"
+}
+for n in 1 4; do
+  if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: $n}" && start_client acct-e e "" "$n"; then
+    ip -n cli addr add 10.9.0.3/24 dev c0
+    for i in 1 2 3; do
+      reconnect_full "full_limit_kill_conn${n}_$i" "same address" "$n"
+      CLI_ADDR=10.9.0.3 reconnect_full "full_limit_new_address_conn${n}_$i" "new address" "$n"
+    done
+    net_loss 10
+    reconnect_full "full_limit_kill_loss10_conn$n" "10 % loss" "$n"
+    net_loss "$LOSS"
+    stop_client; ip -n cli addr del 10.9.0.3/24 dev c0
+  else check "full_limit_kill_conn${n}_1" 0 "server or client did not start"; fi
+done
+# Two live clients and one slot, for a minute on a lossy link: the first keeps it, the limit holds.
+if start_server "    - {id: acct-e, token_file: $K/e.token, max_sessions: 1}" && start_client acct-e e; then
+  net_loss 10
+  client_config "$W/cli3.yaml" acct-e e "" 1 1081 9102 8082
+  ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli3.yaml" >"$W/cli-second.log" 2>&1 &
+  other=$!
+  most=0; t0=$(date +%s)
+  while [ $(($(date +%s) - t0)) -lt 60 ]; do s=$(smetric paqet_accounts_active_sessions); num_gt "$s" "$most" && most=$s; sleep 0.5; done
+  v=$(smetric paqet_account_sessions_replaced_total)
+  net_loss "$LOSS"
+  r=$(fetch -dir down -size 262144 -conns 1 -repeat 1)
+  check live_client_not_evicted "$(yes_if eval '[ "$most" = 1 ] && [ "$v" = 0 ] && jq_ok "$r" "ok == 1"')" "60 s at 10 % loss: most sessions $most, replaced $v; first client: $r"
+  stop "$other"; stop_client
+else check live_client_not_evicted 0 "server or client did not start"; fi
+
 # ---- bandwidth: 800 kbit/s. Up to one second of burst is allowed, hence the 1.15 Mbit/s ceiling over about 10 s or more.
 BW="    - {id: acct-e, token_file: $K/e.token, max_streams: 32, max_sessions: 8, bandwidth_kbps: 800}"
 shaped='fail == 0 and ok == N and 0.5 <= goodput_mbps <= 1.15'
@@ -383,6 +434,21 @@ elif rm -rf "$W/state" && mkdir -m 700 "$W/state" && start_server runtime; then
     while [ $(($(date +%s) - t0)) -lt 90 ]; do r=$(SOCKS=1081 fetch -dir down -size 262144 -conns 1 -repeat 1 -timeout 10s); jq_ok "$r" "ok == 1" && break; sleep 1; done
     check client_recovers_after_server_crash "$(yes_if jq_ok "$r" "ok == 1")" "rt-b working $(($(date +%s) - t0)) s after the restart; $r"
     stop "$other"
+    # a lowered limit on live sessions: the newest are closed, the first client stays whole
+    put rt-l d 1 '"max_sessions":4' >/dev/null
+    if start_client rt-l d "" 2; then
+      client_config "$W/cli3.yaml" rt-l d "" 2 1081 9102 8082
+      ip netns exec cli taskset -c "$CPUS_CLI" "$BIN" run -c "$W/cli3.yaml" >"$W/cli-rt-l.log" 2>&1 &
+      other=$!
+      n=0; for _ in $(seq 1 75); do n=$(doc "$(api GET /v1/accounts/rt-l)" | jq -r .active_sessions); [ "$n" = 4 ] && break; sleep 0.2; done
+      x=$(put rt-l d 2 '"max_sessions":2')
+      m=$(doc "$x" | jq -r .active_sessions)
+      r=$(fetch -dir down -size 262144 -conns 4 -repeat 1 -timeout 20s)
+      # there is no close signal: the other client notices by silence, then asks again and is refused
+      refused=0; for _ in $(seq 1 200); do refused=$(grep -c "status 4[^0-9]" "$W/cli-rt-l.log"); [ "$refused" -gt 0 ] && break; sleep 0.2; done
+      check lowered_limit_closes_live_sessions "$(yes_if eval '[ "$n" = 4 ] && [ "$(code "$x")" = 200 ] && [ "$m" = 2 ] && [ "$refused" -gt 0 ] && jq_ok "$r" "ok == 4 and fail == 0"')" "sessions $n -> $m, second client refusals=$refused, first client: $r"
+      stop_client; stop "$other"
+    else check lowered_limit_closes_live_sessions 0 "client did not start"; fi
   else check disable_cuts_live_session 0 "client did not start"; fi
   start_server "$BASE_ACCOUNTS" # the metrics check below reads a server with configured accounts
 else check runtime_accounts 0 "server with state_dir and node_api did not start"; fi

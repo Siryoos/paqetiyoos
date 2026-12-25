@@ -197,7 +197,7 @@ def account(**kw):
     global GEN
     GEN += 1
     body = {"generation": GEN, "token_sha256": [hashlib.sha256(TOKEN.encode()).hexdigest()], "disabled": False, "expires_at": EXPIRES,
-            "quota_total_bytes": 500 * MB, "max_sessions": 2, "max_streams": 64, "bandwidth_kbps": 0, "allowed_exits": []}
+            "quota_total_bytes": 500 * MB, "max_sessions": 1, "max_streams": 64, "bandwidth_kbps": 0, "allowed_exits": []}
     return api("PUT", "/v1/accounts/" + ACCOUNT, {**body, **kw})
 
 # ---------------------------------------------------------------- client

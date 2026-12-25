@@ -31,6 +31,9 @@ var (
 	ErrStreamLimit  = errors.New("account stream limit reached")
 	ErrSessionLimit = errors.New("account session limit reached")
 	ErrExitDenied   = errors.New("exit not allowed for account")
+	// ErrLease means the controller has not renewed the account in time. It is
+	// transient: the client asks again and is served once the lease is renewed.
+	ErrLease = errors.New("account lease has run out")
 )
 
 const (
@@ -78,6 +81,8 @@ func (a *account) check(now time.Time) error {
 		return ErrDisabled
 	case p.ExpiresAt != nil && !now.Before(*p.ExpiresAt):
 		return ErrExpired
+	case p.LeaseUntil != nil && !now.Before(*p.LeaseUntil):
+		return ErrLease
 	case p.overQuota(a.up.Load(), a.down.Load()):
 		return ErrQuota
 	}
@@ -104,6 +109,9 @@ type Session struct {
 	acct   *account
 	hash   [sha256.Size]byte // token hash it authenticated with
 	closer io.Closer
+	seq    uint64 // registration order
+	// claimed marks a session that a new one is waiting to replace. Guarded by Manager.mu.
+	claimed bool
 }
 
 // Manager owns the accounts. All methods are safe for concurrent use, and the
@@ -126,6 +134,7 @@ type Manager struct {
 	mu       sync.Mutex
 	accounts map[string]*account
 	sessions map[*Session]struct{}
+	seq      uint64 // of the newest session
 
 	// storeMu serialises state changes and writes, so the file always holds the
 	// newest snapshot. It is taken before mu. store is nil for static accounts.
@@ -257,11 +266,91 @@ func (m *Manager) takeSilent(a *account, n int) []*Session {
 	return out
 }
 
+// At the session limit a new session may wait for an old one of the same
+// account to prove that its peer is gone. A live peer sends a keepalive every
+// few seconds, so it is heard from while the new one waits, which refuses the
+// new one; a peer that stays silent for confirmSilence is replaced. The old
+// session keeps its slot until then, so the limit is never exceeded.
+var (
+	confirmSilence = 5 * time.Second
+	confirmPoll    = 200 * time.Millisecond
+)
+
+// claim marks and returns the unclaimed session of a that has been silent
+// longest among those not in live.
+func (m *Manager) claim(a *account, live map[*Session]bool) *Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *Session
+	var longest time.Duration = -1
+	for s := range m.sessions {
+		if c, ok := s.closer.(silencer); ok && s.acct == a && !s.claimed && !live[s] {
+			if d, _ := c.Silence(); d > longest {
+				best, longest = s, d
+			}
+		}
+	}
+	if best != nil {
+		best.claimed = true
+	}
+	return best
+}
+
+// awaitSlot retries an authentication that met the session limit, for as long
+// as there is an old session that may turn out to be gone. Every waiter claims
+// a different one, so there are never more waiters than sessions.
+func (m *Manager) awaitSlot(id, token string, closer io.Closer) (*Session, []*Session, error) {
+	m.mu.Lock()
+	a, err := m.verify(id, sha256.Sum256([]byte(token)))
+	m.mu.Unlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	live := map[*Session]bool{}
+	var old *Session
+	unclaim := func() {
+		if old != nil {
+			m.mu.Lock()
+			old.claimed = false
+			m.mu.Unlock()
+		}
+	}
+	defer unclaim()
+	start := time.Now()
+	// The bound only guards against a peer whose interval is longer.
+	for time.Since(start) < 3*confirmSilence {
+		if old == nil {
+			if old = m.claim(a, live); old == nil {
+				break
+			}
+		}
+		time.Sleep(confirmPoll)
+		// Everything is checked again: the account may have changed meanwhile.
+		s, replaced, err := m.authenticate(id, token, closer, old, time.Since(start))
+		switch {
+		case errors.Is(err, errHeard):
+			live[old] = true
+			unclaim()
+			old = nil
+		case !errors.Is(err, ErrSessionLimit):
+			return s, replaced, err
+		}
+	}
+	return nil, nil, ErrSessionLimit
+}
+
+// errHeard reports that the session waited for has sent something.
+var errHeard = errors.New("session is alive")
+
 // Authenticate verifies credentials and registers a session. closer is the
 // transport connection; it is closed when the account stops being usable. At
-// the session limit, a silent session of the same account is replaced.
+// the session limit, a session of the same account whose peer is gone is
+// replaced; the call may then block for a few seconds.
 func (m *Manager) Authenticate(id, token string, closer io.Closer) (*Session, error) {
-	s, replaced, err := m.authenticate(id, token, closer)
+	s, replaced, err := m.authenticate(id, token, closer, nil, 0)
+	if errors.Is(err, ErrSessionLimit) {
+		s, replaced, err = m.awaitSlot(id, token, closer)
+	}
 	if len(replaced) > 0 {
 		m.Replaced.Add(int64(len(replaced)))
 		closeSessions(replaced)
@@ -278,7 +367,8 @@ func (m *Manager) Authenticate(id, token string, closer io.Closer) (*Session, er
 	return s, err
 }
 
-func (m *Manager) authenticate(id, token string, closer io.Closer) (s *Session, replaced []*Session, err error) {
+// old, if set, is a session the caller has been waiting for since waited ago.
+func (m *Manager) authenticate(id, token string, closer io.Closer, old *Session, waited time.Duration) (s *Session, replaced []*Session, err error) {
 	sum := sha256.Sum256([]byte(token))
 	// Checking and registering under one lock means a concurrent state change
 	// sees either no session or one it can close.
@@ -294,12 +384,31 @@ func (m *Manager) authenticate(id, token string, closer io.Closer) (s *Session, 
 	}
 	if limit := a.policy.Load().MaxSessions; limit > 0 && a.sessions >= limit {
 		if replaced = m.takeSilent(a, a.sessions-limit+1); replaced == nil {
-			return nil, nil, ErrSessionLimit
+			if old == nil || a.sessions != limit {
+				return nil, nil, ErrSessionLimit
+			}
+			if _, ok := m.sessions[old]; !ok {
+				return nil, nil, errHeard // it left and another took its place
+			}
+			d, _ := old.closer.(silencer).Silence()
+			confirm := confirmSilence
+			if c, ok := old.closer.(interface{ ConfirmAfter() time.Duration }); ok {
+				confirm = c.ConfirmAfter()
+			}
+			if d+confirmPoll < waited {
+				return nil, nil, errHeard
+			}
+			if d < confirm {
+				return nil, nil, ErrSessionLimit
+			}
+			m.release(old)
+			replaced = []*Session{old}
 		}
 	}
 	a.sessions++
 	a.lastSeen = now
-	s = &Session{mgr: m, acct: a, hash: sum, closer: closer}
+	m.seq++
+	s = &Session{mgr: m, acct: a, hash: sum, closer: closer, seq: m.seq}
 	m.sessions[s] = struct{}{}
 	return s, replaced, nil
 }
@@ -325,7 +434,8 @@ func (m *Manager) release(s *Session) {
 }
 
 // takeInvalid unregisters and returns the sessions that their account's
-// current state no longer permits, limited to one account unless only is nil.
+// current state no longer permits, including those above a lowered session
+// limit, limited to one account unless only is nil.
 // The caller holds mu and passes the result to closeSessions after unlocking.
 func (m *Manager) takeInvalid(only *account) []*Session {
 	now := m.now()
@@ -337,6 +447,44 @@ func (m *Manager) takeInvalid(only *account) []*Session {
 		if s.acct.check(now) != nil || !s.acct.policy.Load().match(s.hash) {
 			m.release(s)
 			out = append(out, s)
+		}
+	}
+	return append(out, m.takeExcess(only)...)
+}
+
+// takeExcess unregisters and returns the sessions above the session limit of
+// their account. Sessions that are silent long enough to be replaced go first,
+// then the newest, so that the peers that were connected first stay whole.
+// The caller holds mu.
+func (m *Manager) takeExcess(only *account) []*Session {
+	type candidate struct {
+		s      *Session
+		silent time.Duration // 0 unless replaceable
+	}
+	over := map[*account][]candidate{}
+	for s := range m.sessions {
+		if only != nil && s.acct != only {
+			continue
+		}
+		if limit := s.acct.policy.Load().MaxSessions; limit <= 0 || s.acct.sessions <= limit {
+			continue
+		}
+		c := candidate{s: s}
+		if q, ok := s.closer.(silencer); ok {
+			if d, replaceable := q.Silence(); replaceable {
+				c.silent = d
+			}
+		}
+		over[s.acct] = append(over[s.acct], c)
+	}
+	var out []*Session
+	for a, list := range over {
+		slices.SortFunc(list, func(x, y candidate) int {
+			return cmp.Or(cmp.Compare(y.silent, x.silent), cmp.Compare(y.s.seq, x.s.seq))
+		})
+		for _, c := range list[:a.sessions-a.policy.Load().MaxSessions] {
+			m.release(c.s)
+			out = append(out, c.s)
 		}
 	}
 	return out
@@ -353,7 +501,7 @@ func closeSessions(list []*Session) {
 }
 
 // Sweep closes the sessions of accounts that have become disabled, expired or
-// over quota, and returns their number.
+// over quota, and those above a session limit, and returns their number.
 func (m *Manager) Sweep() int {
 	if m == nil {
 		return 0
@@ -374,7 +522,7 @@ func (m *Manager) Run(ctx context.Context) {
 		select {
 		case <-sweep.C:
 			if n := m.Sweep(); n > 0 {
-				flog.Infof("accounts: closed %d session(s) of disabled, expired or over-quota accounts", n)
+				flog.Infof("accounts: closed %d session(s) of disabled, expired, over-quota or over-limit accounts", n)
 			}
 		case <-flush.C:
 			if err := m.Flush(); err != nil {

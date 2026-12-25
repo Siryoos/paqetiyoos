@@ -37,6 +37,9 @@ type Spec struct {
 	TokenSHA256 []string   `json:"token_sha256"`
 	Disabled    bool       `json:"disabled"`
 	ExpiresAt   *time.Time `json:"expires_at"`
+	// LeaseUntil ends service until the controller renews it. It is not the
+	// expiry of the account, which clients show to their users.
+	LeaseUntil *time.Time `json:"lease_until,omitempty"`
 	// QuotaTotalBytes is an absolute ceiling on up+down in this epoch.
 	QuotaTotalBytes *uint64  `json:"quota_total_bytes"`
 	MaxSessions     int      `json:"max_sessions"`
@@ -78,6 +81,13 @@ func newPolicy(sp Spec) (*policy, error) {
 		}
 		p.ExpiresAt = &t
 	}
+	if sp.LeaseUntil != nil {
+		t := sp.LeaseUntil.UTC()
+		if t.Year() < 1 || t.Year() > 9999 {
+			return invalid("lease_until is out of range")
+		}
+		p.LeaseUntil = &t
+	}
 	p.AllowedExits = []string{}
 	for _, tag := range sp.AllowedExits {
 		if !conf.ValidExitTag(tag) {
@@ -107,6 +117,7 @@ type Doc struct {
 	Generation      int64      `json:"generation"`
 	Disabled        bool       `json:"disabled"`
 	ExpiresAt       *time.Time `json:"expires_at"`
+	LeaseUntil      *time.Time `json:"lease_until,omitempty"`
 	QuotaTotalBytes *uint64    `json:"quota_total_bytes"`
 	MaxSessions     int        `json:"max_sessions"`
 	MaxStreams      int        `json:"max_streams"`
@@ -130,7 +141,7 @@ func (m *Manager) docs(list []storedAccount) []Doc {
 	out := make([]Doc, 0, len(list))
 	for _, sa := range list {
 		d := Doc{
-			ID: sa.ID, Generation: sa.Generation, Disabled: sa.Disabled, ExpiresAt: sa.ExpiresAt,
+			ID: sa.ID, Generation: sa.Generation, Disabled: sa.Disabled, ExpiresAt: sa.ExpiresAt, LeaseUntil: sa.LeaseUntil,
 			QuotaTotalBytes: sa.QuotaTotalBytes, MaxSessions: sa.MaxSessions, MaxStreams: sa.MaxStreams,
 			BandwidthKbps: sa.BandwidthKbps, AllowedExits: sa.AllowedExits, Deleted: sa.Deleted,
 			Status: "active", Up: sa.Up, Down: sa.Down, LastSeenAt: sa.LastSeenAt,
@@ -143,6 +154,8 @@ func (m *Manager) docs(list []storedAccount) []Doc {
 			d.Status = "disabled"
 		case sa.ExpiresAt != nil && !now.Before(*sa.ExpiresAt):
 			d.Status = "expired"
+		case sa.LeaseUntil != nil && !now.Before(*sa.LeaseUntil):
+			d.Status = "lease_expired"
 		case (&policy{Spec: sa.Spec}).overQuota(sa.Up, sa.Down):
 			d.Status = "quota_exceeded"
 		}

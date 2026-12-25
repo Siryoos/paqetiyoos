@@ -62,7 +62,7 @@ func request(t *testing.T, c tnet.Conn, p protocol.Proto) tnet.Strm {
 
 func readAck(t *testing.T, r net.Conn) byte {
 	t.Helper()
-	r.SetReadDeadline(time.Now().Add(5 * time.Second))
+	r.SetReadDeadline(time.Now().Add(10 * time.Second)) // PAUTH may be held at the session limit
 	defer r.SetReadDeadline(time.Time{})
 	var a protocol.Proto
 	if err := a.Read(r); err != nil || a.Type != protocol.PACK {

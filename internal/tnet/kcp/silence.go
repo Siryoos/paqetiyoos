@@ -240,6 +240,10 @@ func closeWhenSilent(c *Conn, limit time.Duration, done <-chan struct{}) {
 	}
 }
 
+// ConfirmAfter is the silence that a new session waiting for this place has to
+// witness: two keepalive intervals and a half, 5 s with the default of 2 s.
+func (c *Conn) ConfirmAfter() time.Duration { return c.takeoverAfter / 2 }
+
 // Silence returns for how long nothing has been received from the peer, and
 // whether that is long enough to give its place to a new session.
 func (c *Conn) Silence() (d time.Duration, replaceable bool) {
