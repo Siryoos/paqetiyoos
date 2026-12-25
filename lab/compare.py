@@ -4,7 +4,7 @@ censorship resistance. Linux, root; prepare with setup-runner.sh, plus wireguard
 
   compare.py run --profile clean --rep 1 --out DIR     compare.py report DIR [DIR ...]
 """
-import argparse, glob, json, os, random, re, signal, statistics as st, sys, time
+import argparse, glob, json, os, random, re, socket, socketserver, ssl, statistics as st, sys, time
 
 import labnet
 from labnet import CLI_IP, CPUS, LABTOOL, SRV_IP, Lab, Link, Proc, binary, recovery, sh
@@ -15,10 +15,12 @@ labnet.SINK = "0.0.0.0:7000"
 XRAY = os.path.join(labnet.BIN_DIR, "xray")
 PORT, W = 443, labnet.W
 
-PROFILES = {  # rtt ms, loss %, Mbit/s, jitter ms
-    "clean": (40, 0.0, 100, 0),
-    "mobile": (80, 1.0, 30, 10),
-    "degraded": (200, 5.0, 10, 20),
+PROFILES = {  # rtt ms, loss %, Mbit/s, jitter ms, TCP congestion control of both namespaces
+    "clean": (40, 0.0, 100, 0, "cubic"),
+    "mobile": (80, 1.0, 30, 10, "cubic"),
+    "degraded": (200, 5.0, 10, 20, "cubic"),
+    "mobile-bbr": (80, 1.0, 30, 10, "bbr"),
+    "degraded-bbr": (200, 5.0, 10, 20, "bbr"),
 }
 PROTOCOLS = ["direct", "paqet-raw", "vless-reality", "vless-ws-tls", "vless-grpc-tls", "vmess-tcp", "trojan-tls",
              "shadowsocks", "wireguard"]
@@ -90,6 +92,28 @@ def xray_pair(proto, logs):
     return server, out
 
 
+def cmd_dest(a):
+    """The TLS 1.3 site REALITY borrows its handshake from. It must serve connections concurrently: a one-at-a-time
+    server queues handshakes on a slow path and the queue then looks like a protocol failure."""
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    ctx.load_cert_chain(a.cert, a.key)
+    ctx.set_alpn_protocols(["h2", "http/1.1"])
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            try:
+                self.request.settimeout(30)
+                with ctx.wrap_socket(self.request, server_side=True) as c:
+                    while c.recv(4096): pass
+            except OSError: pass
+
+    class Server(socketserver.ThreadingTCPServer):
+        daemon_threads, allow_reuse_address, request_queue_size, address_family = True, True, 512, socket.AF_INET
+
+    Server(("127.0.0.1", 8443), Handler).serve_forever()
+
+
 def wireguard_up():
     keys = {}
     for side in ("srv", "cli"):
@@ -122,8 +146,8 @@ def start(lab, proto, logs):
         return t0
     server, out = xray_pair(proto, logs)
     if proto == "vless-reality":  # REALITY borrows the handshake of a real TLS 1.3 site; this one is local
-        lab.tools.append(Proc("srv", CPUS["TOOL"], ["openssl", "s_server", "-accept", "127.0.0.1:8443", "-cert", f"{W}/tls.crt",
-                                                    "-key", f"{W}/tls.key", "-tls1_3", "-alpn", "h2", "-www", "-quiet"], f"{logs}/dest.log"))
+        lab.tools.append(Proc("srv", CPUS["TOOL"], [sys.executable, os.path.abspath(__file__), "dest", f"{W}/tls.crt",
+                                                    f"{W}/tls.key"], f"{logs}/dest.log"))
     lab.server = xray_proc("srv", CPUS["SRV"], "srv", server, logs)
     time.sleep(1)
     if not lab.server.alive(): raise RuntimeError("server exited: " + lab.server.tail())
@@ -150,7 +174,7 @@ def transfer(lab, proto, direction, size, secs):
     p = lab.finish(loaded)
     cpu = [(q.ticks() - a) / labnet.HZ for q, a in zip(procs, ticks)]
     out = {f"{direction}_mbps": round(x["bytes"] * 8 / x["seconds"] / 1e6, 3), f"{direction}_ok": x["ok"], f"{direction}_fail": x["fail"],
-           f"{direction}_loaded_rtt_p50_ms": round(p["p50_ms"], 1)}
+           f"{direction}_loaded_rtt_p50_ms": round(p["p50_ms"], 1) if p["ok"] else None}
     if x["bytes"]:
         out[f"{direction}_overhead_pct"] = round(100 * (wire / x["bytes"] - 1), 1)
         # kernel paths do their work outside any process, so process time would be misleading there
@@ -161,12 +185,13 @@ def transfer(lab, proto, direction, size, secs):
 
 
 def measure(proto, profile, rep, out):
-    rtt, loss, mbps, jitter = PROFILES[profile]
+    rtt, loss, mbps, jitter, cc = PROFILES[profile]
     logs = f"{out}/logs/{profile}.{proto}.{rep}"
     r = {"protocol": proto, "profile": profile, "rep": rep, "status": "ok"}
     size = max(256 << 10, int(mbps * 1e6 / 8 / 2))
     with Lab(Link(rtt, loss, mbps, jitter), logs) as lab:
         try:
+            for ns in ("cli", "srv"): sh(f"ip netns exec {ns} sysctl -qw net.ipv4.tcp_congestion_control={cc}")
             t0 = start(lab, proto, logs)
             p = lab.finish(tool(lab, "probe", "-dur", "15s", "-interval", "120ms", "-timeout", "5s"))
             good = [x for x in p["probes"] if x["ok"]]
@@ -174,7 +199,8 @@ def measure(proto, profile, rep, out):
             r["connect_s"] = round(min(x["done"] for x in good) - t0, 3)
             settled = [x for x in good if x["t"] > t0 + 3]
             r["rtt_ms"] = [round((x["done"] - x["t"]) * 1000, 2) for x in settled]
-            r["idle_probe_fail"] = sum(1 for x in p["probes"] if not x["ok"] and x["t"] > t0 + 3)
+            late = [x for x in p["probes"] if x["t"] > t0 + 3]
+            r["idle_probe_fail_pct"] = round(100 * sum(1 for x in late if not x["ok"]) / max(1, len(late)), 1)
             for d in ("down", "up"): r.update(transfer(lab, proto, d, size, 20))
             if profile == "clean":
                 x = lab.finish(tool(lab, "fetch", "-dir", "down", "-size", 100_000, "-conns", 100, "-repeat", 1, "-timeout", "60s"), 120)
@@ -184,6 +210,7 @@ def measure(proto, profile, rep, out):
             lab.set_loss(100); t_fault = time.time(); time.sleep(10)
             lab.set_loss(None); t_restore = time.time()
             r.update(recovery(lab.finish(pr, 90)["probes"], t_fault, t_restore))
+            r["fault_run"] = True
             for role, proc in (("srv", lab.server), ("cli", lab.clients[0])):
                 if proc and proto not in ("direct", "wireguard"): r[f"{role}_peak_rss_mb"] = round((proc.status_kb("VmHWM") or 0) / 1024, 1)
             if not lab.clients[0].alive() or (lab.server and not lab.server.alive()): r["status"] = "process-died"
@@ -206,22 +233,22 @@ def cmd_run(a):
         with open(f"{a.out}/{a.profile}-{a.rep}.json", "w") as f: json.dump({"meta": meta, "rows": rows}, f, indent=1)
 
 
-COLS = [("down_mbps", "down Mbit/s"), ("up_mbps", "up Mbit/s"), ("connect_s", "connect s"), ("recovery_s", "recover s"),
+COLS = [("down_mbps", "down Mbit/s"), ("up_mbps", "up Mbit/s"), ("connect_s", "connect s"), ("recovery_s", "recover s"), ("idle_probe_fail_pct", "failed idle echoes %"),
         ("down_loaded_rtt_p50_ms", "new-conn echo under load ms"), ("down_overhead_pct", "overhead %"), ("down_srv_cpu_s_per_gbit", "server CPU s/Gbit"),
         ("down_cli_cpu_s_per_gbit", "client CPU s/Gbit"), ("srv_peak_rss_mb", "server RSS MB"), ("cli_peak_rss_mb", "client RSS MB"),
         ("concurrent100_fail", "failed of 100 parallel")]
 
 
 def cmd_report(a):
-    rows = [r for d in a.dirs for f in glob.glob(f"{d}/**/*.json", recursive=True) if re.search(r"(clean|mobile|degraded)-\d+\.json$", f)
+    rows = [r for d in a.dirs for f in glob.glob(f"{d}/**/*.json", recursive=True) if re.search(rf"({'|'.join(PROFILES)})-\d+\.json$", f)
             for r in json.load(open(f))["rows"]]
     print("# Transport comparison (emulated path, not a mobile network)\n")
     print("Medians over repetitions. An echo is a new connection through the tunnel plus one byte (more than one RTT); percentiles pool every idle probe. `n/a` = not measurable or not run. "
           "`direct` is the no-tunnel baseline through the same local SOCKS hop; `wireguard` is the kernel module behind that hop.\n")
-    for profile, (rtt, loss, mbps, jitter) in PROFILES.items():
+    for profile, (rtt, loss, mbps, jitter, cc) in PROFILES.items():
         sel = [r for r in rows if r["profile"] == profile]
         if not sel: continue
-        print(f"## {profile}: RTT {rtt} ms, loss {loss}% each way, {mbps} Mbit/s, jitter {jitter} ms\n")
+        print(f"## {profile}: RTT {rtt} ms, loss {loss}% each way, {mbps} Mbit/s, jitter {jitter} ms, TCP {cc}\n")
         print("| protocol | runs ok | " + " | ".join(h for _, h in COLS) + " | idle new-conn echo p50/p95/p99 ms |")
         print("|" + "---|" * (len(COLS) + 3))
         for proto in PROTOCOLS:
@@ -231,7 +258,11 @@ def cmd_report(a):
             cells = []
             for k, _ in COLS:
                 v = [r[k] for r in ok if r.get(k) is not None]
-                cells.append(f"{st.median(v):g}" if v else "n/a")
+                cell = f"{st.median(v):g}" if v else "n/a"
+                if k == "recovery_s":  # a path that never came back must not vanish from the median
+                    lost = sum(1 for r in ok if r.get("fault_run") and r.get(k) is None)
+                    if lost: cell += f" (not recovered {lost}/{len(ok)})"
+                cells.append(cell)
             lat = sorted(x for r in ok for x in r["rtt_ms"])
             pct = "/".join(f"{lat[min(len(lat) - 1, int(q * len(lat)))]:.0f}" for q in (.5, .95, .99)) if len(lat) >= 100 else "n/a"
             print(f"| {proto} | {len(ok)}/{len(rs)} | " + " | ".join(cells) + f" | {pct} |")
@@ -253,5 +284,8 @@ if __name__ == "__main__":
     p.add_argument("--out", required=True)
     p = sub.add_parser("report")
     p.add_argument("dirs", nargs="+")
+    p = sub.add_parser("dest")
+    p.add_argument("cert")
+    p.add_argument("key")
     a = ap.parse_args()
-    sys.exit(cmd_run(a) if a.cmd == "run" else cmd_report(a))
+    sys.exit({"run": cmd_run, "report": cmd_report, "dest": cmd_dest}[a.cmd](a))

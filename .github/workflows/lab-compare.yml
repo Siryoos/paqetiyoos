@@ -28,7 +28,7 @@ jobs:
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os
           full = os.environ["FULL"] == "true"
-          cells = [{"profile": p, "rep": r} for p in (("clean", "mobile", "degraded") if full else ("clean",))
+          cells = [{"profile": p, "rep": r} for p in (("clean", "mobile", "degraded", "mobile-bbr", "degraded-bbr") if full else ("clean",))
                    for r in range(1, 6 if full else 2)]
           print("cells=" + json.dumps(cells))
           EOF
@@ -60,6 +60,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xray.zip" xray -d "$RUNNER_TEMP/bin"
           sudo CI=1 lab/setup-runner.sh "$RUNNER_TEMP/bin"
           sudo apt-get install -y -qq --no-install-recommends wireguard-tools >/dev/null
+          sudo modprobe tcp_bbr
       - name: Compare
         env:
           PROFILE: ${{ matrix.profile }}
