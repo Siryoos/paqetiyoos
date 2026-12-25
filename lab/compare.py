@@ -60,7 +60,7 @@ def xray_pair(proto, logs):
         return srv, cli
 
     env = ()
-    vnext = lambda user: {"vnext": [{"address": SRV_IP, "port": PORT, "users": [user]}]}
+    flat = lambda user: {"address": SRV_IP, "port": PORT, **user}  # current Xray rejects the vnext/servers form
     if proto == "vless-reality":
         keys = [l.split(":", 1)[1].strip() for l in sh([XRAY, "x25519"]).splitlines() if ":" in l]
         inbound = {"protocol": "vless", "settings": {"clients": [{"id": uid, "flow": "xtls-rprx-vision"}], "decryption": "none"}}
@@ -68,26 +68,26 @@ def xray_pair(proto, logs):
               "realitySettings": {"dest": "127.0.0.1:8443", "serverNames": ["lab.test"], "privateKey": keys[0], "shortIds": ["a1b2"]}}
         cs = {"network": "raw", "security": "reality",
               "realitySettings": {"serverName": "lab.test", "publicKey": keys[1], "shortId": "a1b2", "fingerprint": "chrome"}}
-        out = {"protocol": "vless", "settings": vnext({"id": uid, "encryption": "none", "flow": "xtls-rprx-vision"}), "streamSettings": cs}
+        out = {"protocol": "vless", "settings": flat({"id": uid, "encryption": "none", "flow": "xtls-rprx-vision"}), "streamSettings": cs}
     elif proto in ("vless-ws-tls", "vless-grpc-tls"):
         if proto == "vless-ws-tls": ss, cs = tls("ws", {"wsSettings": {"path": "/w"}}, ["http/1.1"])
         else: ss, cs = tls("grpc", {"grpcSettings": {"serviceName": "g"}}, ["h2"])
         inbound = {"protocol": "vless", "settings": {"clients": [{"id": uid}], "decryption": "none"}}
-        out = {"protocol": "vless", "settings": vnext({"id": uid, "encryption": "none"}), "streamSettings": cs}
+        out = {"protocol": "vless", "settings": flat({"id": uid, "encryption": "none"}), "streamSettings": cs}
         env = trust
     elif proto == "vmess-tcp":
         ss = {"network": "raw"}
         inbound = {"protocol": "vmess", "settings": {"clients": [{"id": uid}]}}
-        out = {"protocol": "vmess", "settings": vnext({"id": uid, "security": "auto"}), "streamSettings": ss}
+        out = {"protocol": "vmess", "settings": flat({"id": uid, "security": "auto"}), "streamSettings": ss}
     elif proto == "trojan-tls":
         ss, cs = tls("raw")
         inbound = {"protocol": "trojan", "settings": {"clients": [{"password": secret}]}}
-        out = {"protocol": "trojan", "settings": {"servers": [{"address": SRV_IP, "port": PORT, "password": secret}]}, "streamSettings": cs}
+        out = {"protocol": "trojan", "settings": flat({"password": secret}), "streamSettings": cs}
         env = trust
     elif proto == "shadowsocks":
         ss = {"network": "raw"}
         inbound = {"protocol": "shadowsocks", "settings": {"method": "chacha20-ietf-poly1305", "password": secret, "network": "tcp,udp"}}
-        out = {"protocol": "shadowsocks", "settings": {"servers": [{"address": SRV_IP, "port": PORT, "method": "chacha20-ietf-poly1305", "password": secret}]}}
+        out = {"protocol": "shadowsocks", "settings": flat({"method": "chacha20-ietf-poly1305", "password": secret})}
     else: raise ValueError(proto)
     server = {"inbounds": [{"listen": SRV_IP, "port": PORT, "streamSettings": ss, **inbound}], "outbounds": [{"protocol": "freedom"}]}
     return server, out, env
@@ -210,7 +210,7 @@ def cmd_run(a):
 
 
 COLS = [("down_mbps", "down Mbit/s"), ("up_mbps", "up Mbit/s"), ("connect_s", "connect s"), ("recovery_s", "recover s"),
-        ("down_loaded_rtt_p50_ms", "RTT under load ms"), ("down_overhead_pct", "overhead %"), ("down_srv_cpu_s_per_gbit", "server CPU s/Gbit"),
+        ("down_loaded_rtt_p50_ms", "new-conn echo under load ms"), ("down_overhead_pct", "overhead %"), ("down_srv_cpu_s_per_gbit", "server CPU s/Gbit"),
         ("down_cli_cpu_s_per_gbit", "client CPU s/Gbit"), ("srv_peak_rss_mb", "server RSS MB"), ("cli_peak_rss_mb", "client RSS MB"),
         ("concurrent100_fail", "failed of 100 parallel")]
 
@@ -219,13 +219,13 @@ def cmd_report(a):
     rows = [r for d in a.dirs for f in glob.glob(f"{d}/**/*.json", recursive=True) if re.search(r"(clean|mobile|degraded)-\d+\.json$", f)
             for r in json.load(open(f))["rows"]]
     print("# Transport comparison (emulated path, not a mobile network)\n")
-    print("Medians over repetitions; RTT percentiles pool every idle probe. `n/a` = not measurable or not run. "
+    print("Medians over repetitions. An echo is a new connection through the tunnel plus one byte (more than one RTT); percentiles pool every idle probe. `n/a` = not measurable or not run. "
           "`direct` is the no-tunnel baseline through the same local SOCKS hop; `wireguard` is the kernel module behind that hop.\n")
     for profile, (rtt, loss, mbps, jitter) in PROFILES.items():
         sel = [r for r in rows if r["profile"] == profile]
         if not sel: continue
         print(f"## {profile}: RTT {rtt} ms, loss {loss}% each way, {mbps} Mbit/s, jitter {jitter} ms\n")
-        print("| protocol | runs ok | " + " | ".join(h for _, h in COLS) + " | idle RTT p50/p95/p99 ms |")
+        print("| protocol | runs ok | " + " | ".join(h for _, h in COLS) + " | idle new-conn echo p50/p95/p99 ms |")
         print("|" + "---|" * (len(COLS) + 3))
         for proto in PROTOCOLS:
             rs = [r for r in sel if r["protocol"] == proto]
