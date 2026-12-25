@@ -71,6 +71,7 @@ type slot struct {
 	post    func(tnet.Conn) // optional: refresh after N health ticks, e.g. TCP flags
 	account *refusalState   // optional: shared by all slots of a client
 	wake    chan struct{}   // optional: ends the wait before the next dial
+	network func() uint64   // optional: the generation of the current network
 
 	mu     sync.RWMutex
 	conn   tnet.Conn
@@ -81,6 +82,7 @@ type slot struct {
 	active  atomic.Int32
 	rttNs   atomic.Int64 // EWMA
 	fails   atomic.Int32
+	netGen  atomic.Uint64 // network generation of conn
 	refusal atomic.Pointer[RefusedError] // set while state is StateRefused
 
 	Recoveries    atomic.Int64
@@ -155,6 +157,9 @@ func (s *slot) install(conn tnet.Conn) bool {
 		return false
 	}
 	s.conn = conn
+	if s.network != nil {
+		s.netGen.Store(s.network())
+	}
 	s.fails.Store(0)
 	s.rttNs.Store(0)
 	s.refusal.Store(nil)

@@ -150,6 +150,33 @@ func TestNetworkChangeReplacesTheSession(t *testing.T) {
 	}
 }
 
+// A session that fails on the change dials the new network before the watcher
+// looks. The sessions that have not noticed anything must still be replaced, and
+// the one that already moved must not be replaced again.
+func TestNetworkChangeSeenByAFailedSessionFirst(t *testing.T) {
+	c, now, dials := movingClient(t)
+	change(t, &uplinkInterval, 200*time.Millisecond)
+	defer c.Close() // before the timers are restored
+	first := c.pool.slots[0]
+	other := &slot{id: 2, ctx: c.root, wake: make(chan struct{}, 1), dial: first.dial, network: c.uplink.generation}
+	first.network = c.uplink.generation
+	c.pool.slots = append(c.pool.slots, other)
+	if err := c.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "two sessions", func() bool { return dials.Load() == 2 && first.getConn() != nil && other.getConn() != nil })
+	stale := other.getConn().(*fakeConn)
+	u := *now.Load()
+	u.Addr = netip.MustParseAddr("198.51.100.1")
+	now.Store(&u)
+	first.fail(first.getConn(), errors.New("send: network is down"))
+	eventually(t, "the other session replaced", func() bool { return stale.closed.Load() && c.Ready() && dials.Load() == 4 })
+	time.Sleep(450 * time.Millisecond)
+	if n := dials.Load(); n != 4 {
+		t.Fatalf("%d dials: a session on the new network was replaced again", n)
+	}
+}
+
 func TestShortNetworkLossKeepsTheSession(t *testing.T) {
 	c, now, dials := movingClient(t)
 	if err := c.Start(context.Background()); err != nil {

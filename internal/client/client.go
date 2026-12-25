@@ -41,6 +41,9 @@ func New(cfg *conf.Conf) (*Client, error) {
 	tc := &timedConn{cfg: cfg, uplink: c.uplink}
 	for i := range cfg.Transport.Conn {
 		s := &slot{id: i + 1, ctx: c.root, account: &c.account, wake: make(chan struct{}, 1), dial: tc.createConn, post: func(cn tnet.Conn) { _ = tc.sendTCPF(cn) }}
+		if c.uplink != nil {
+			s.network = c.uplink.generation
+		}
 		if cfg.Account.ID != "" { // every installed session has passed PAUTH
 			s.bye = tc.sendBye
 		}

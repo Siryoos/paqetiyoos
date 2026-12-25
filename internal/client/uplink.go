@@ -27,7 +27,8 @@ type uplink struct {
 	detect func() (profile.Uplink, error)
 
 	mu   sync.Mutex
-	used profile.Uplink // by the newest connection
+	used profile.Uplink // the newest network seen, by a dial or by the watcher
+	gen  uint64         // counts the changes of used
 	down error          // why the last lookup failed
 }
 
@@ -69,18 +70,27 @@ func (u *uplink) apply(n *conf.Network) error {
 	n.Interface, n.Interface_, n.GUID = ifc, now.Interface, now.GUID
 	n.IPv4.Addr = &net.UDPAddr{IP: now.Addr.AsSlice(), Port: n.Port}
 	n.IPv4.Router = now.RouterMAC
-	u.mu.Lock()
-	u.used = now
-	u.mu.Unlock()
+	u.observe(now)
 	return nil
 }
 
-// moved reports whether now differs from the network in use.
-func (u *uplink) moved(now profile.Uplink) bool {
+// observe records the network now and returns how often it has changed. A
+// session that was dialled before the latest change is on an old network.
+func (u *uplink) observe(now profile.Uplink) uint64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	o := u.used
-	return o.Interface != "" && (o.Interface != now.Interface || o.GUID != now.GUID || o.Addr != now.Addr || !bytes.Equal(o.RouterMAC, now.RouterMAC))
+	if o.Interface != "" && (o.Interface != now.Interface || o.GUID != now.GUID || o.Addr != now.Addr || !bytes.Equal(o.RouterMAC, now.RouterMAC)) {
+		u.gen++
+	}
+	u.used = now
+	return u.gen
+}
+
+func (u *uplink) generation() uint64 {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.gen
 }
 
 // watchUplink replaces the sessions after the host has slept or moved to
@@ -91,6 +101,7 @@ func (c *Client) watchUplink() {
 	// Start may have failed its first dial while the host was offline and the
 	// network may return before the first tick; that is still a recovery.
 	offline, pending := c.uplink != nil && c.uplink.offline(), ""
+	seen := uint64(0) // the network generation that has been acted on
 	for sleep(c.root, uplinkInterval) {
 		now := wallNow()
 		if gap := now.Sub(last); gap > uplinkInterval+wakeGap {
@@ -106,8 +117,12 @@ func (c *Client) watchUplink() {
 				offline = true
 				continue
 			}
-			if c.uplink.moved(n) {
-				pending = "the network has changed"
+			// A failed session may have dialled the new network already; the
+			// others are still bound to the old one.
+			if gen := c.uplink.observe(n); gen != seen {
+				seen = gen
+				flog.Infof("the network has changed, reconnecting")
+				c.replaceStale(gen)
 			}
 			if offline {
 				offline = false
@@ -119,6 +134,18 @@ func (c *Client) watchUplink() {
 			flog.Infof("%s, reconnecting", pending)
 			c.reconnect(pending)
 			pending = ""
+		}
+	}
+}
+
+// replaceStale replaces the sessions that were dialled before network
+// generation gen, and lets waiting ones dial at once.
+func (c *Client) replaceStale(gen uint64) {
+	for _, s := range c.pool.slots {
+		if conn := s.getConn(); conn == nil {
+			s.retryNow()
+		} else if s.netGen.Load() < gen {
+			s.fail(conn, errors.New("the network has changed"))
 		}
 	}
 }
