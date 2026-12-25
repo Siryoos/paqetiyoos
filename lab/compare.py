@@ -30,9 +30,9 @@ def write(name, data):
     return path
 
 
-def xray_proc(ns, cpus, name, cfg, logs, env=()):
+def xray_proc(ns, cpus, name, cfg, logs):
     path = write(f"{name}.json", json.dumps({"log": {"loglevel": "warning"}, **cfg}))
-    return Proc(ns, cpus, ["env", *env, XRAY, "run", "-c", path], f"{logs}/{name}.log")
+    return Proc(ns, cpus, [XRAY, "run", "-c", path], f"{logs}/{name}.log")
 
 
 def socks_in():
@@ -47,19 +47,18 @@ def tls_files():
 
 
 def xray_pair(proto, logs):
-    """(server config, client outbound, client environment) for one protocol, with fresh credentials."""
+    """(server config, client outbound) for one protocol, with fresh credentials."""
     uid = sh([XRAY, "uuid"]).strip()
     secret = os.urandom(16).hex()
     crt, key = tls_files()
-    trust = (f"SSL_CERT_FILE={crt}",)
 
     def tls(net, extra=None, alpn=None):
         srv = {"network": net, "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": crt, "keyFile": key}]}, **(extra or {})}
-        cli = {"network": net, "security": "tls", "tlsSettings": {"serverName": "lab.test"}, **(extra or {})}
+        # the lab certificate is its own authority; "verify" adds it to the client's roots
+        cli = {"network": net, "security": "tls", "tlsSettings": {"serverName": "lab.test", "certificates": [{"certificateFile": crt, "usage": "verify"}]}, **(extra or {})}
         if alpn: srv["tlsSettings"]["alpn"] = cli["tlsSettings"]["alpn"] = alpn
         return srv, cli
 
-    env = ()
     flat = lambda user: {"address": SRV_IP, "port": PORT, **user}  # current Xray rejects the vnext/servers form
     if proto == "vless-reality":
         keys = [l.split(":", 1)[1].strip() for l in sh([XRAY, "x25519"]).splitlines() if ":" in l]
@@ -74,7 +73,6 @@ def xray_pair(proto, logs):
         else: ss, cs = tls("grpc", {"grpcSettings": {"serviceName": "g"}}, ["h2"])
         inbound = {"protocol": "vless", "settings": {"clients": [{"id": uid}], "decryption": "none"}}
         out = {"protocol": "vless", "settings": flat({"id": uid, "encryption": "none"}), "streamSettings": cs}
-        env = trust
     elif proto == "vmess-tcp":
         ss = {"network": "raw"}
         inbound = {"protocol": "vmess", "settings": {"clients": [{"id": uid}]}}
@@ -83,14 +81,13 @@ def xray_pair(proto, logs):
         ss, cs = tls("raw")
         inbound = {"protocol": "trojan", "settings": {"clients": [{"password": secret}]}}
         out = {"protocol": "trojan", "settings": flat({"password": secret}), "streamSettings": cs}
-        env = trust
     elif proto == "shadowsocks":
         ss = {"network": "raw"}
         inbound = {"protocol": "shadowsocks", "settings": {"method": "chacha20-ietf-poly1305", "password": secret, "network": "tcp,udp"}}
         out = {"protocol": "shadowsocks", "settings": flat({"method": "chacha20-ietf-poly1305", "password": secret})}
     else: raise ValueError(proto)
     server = {"inbounds": [{"listen": SRV_IP, "port": PORT, "streamSettings": ss, **inbound}], "outbounds": [{"protocol": "freedom"}]}
-    return server, out, env
+    return server, out
 
 
 def wireguard_up():
@@ -123,7 +120,7 @@ def start(lab, proto, logs):
         t0 = time.time()
         lab.clients = [xray_proc("cli", CPUS["CLI"], "cli", direct, logs)]
         return t0
-    server, out, env = xray_pair(proto, logs)
+    server, out = xray_pair(proto, logs)
     if proto == "vless-reality":  # REALITY borrows the handshake of a real TLS 1.3 site; this one is local
         lab.tools.append(Proc("srv", CPUS["TOOL"], ["openssl", "s_server", "-accept", "127.0.0.1:8443", "-cert", f"{W}/tls.crt",
                                                     "-key", f"{W}/tls.key", "-tls1_3", "-alpn", "h2", "-www", "-quiet"], f"{logs}/dest.log"))
@@ -131,7 +128,7 @@ def start(lab, proto, logs):
     time.sleep(1)
     if not lab.server.alive(): raise RuntimeError("server exited: " + lab.server.tail())
     t0 = time.time()
-    lab.clients = [xray_proc("cli", CPUS["CLI"], "cli", {"inbounds": socks_in(), "outbounds": [out]}, logs, env)]
+    lab.clients = [xray_proc("cli", CPUS["CLI"], "cli", {"inbounds": socks_in(), "outbounds": [out]}, logs)]
     return t0
 
 
