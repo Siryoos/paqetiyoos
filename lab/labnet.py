@@ -94,7 +94,8 @@ def port_open(ns, port):
 class Proc:
     def __init__(self, ns, cpus, argv, log):
         self.log = log
-        self.p = subprocess.Popen(["ip", "netns", "exec", ns, "taskset", "-c", cpus, *argv], stdout=open(log, "ab"), stderr=subprocess.STDOUT)
+        self._log_fh = open(log, "ab")
+        self.p = subprocess.Popen(["ip", "netns", "exec", ns, "taskset", "-c", cpus, *argv], stdout=self._log_fh, stderr=subprocess.STDOUT)
         self.pid = self.p.pid  # ip and taskset exec in place, so this is the pid of the program itself
 
     def alive(self): return self.p.poll() is None
@@ -117,6 +118,9 @@ class Proc:
         if self.alive(): self.p.send_signal(sig)
         try: self.p.wait(wait)
         except subprocess.TimeoutExpired: self.p.kill(); self.p.wait()
+        finally:
+            try: self._log_fh.close()
+            except OSError: pass
 
     def tail(self, n=2000):
         try: return open(self.log, errors="replace").read()[-n:]
@@ -218,15 +222,19 @@ class Lab:
         p = subprocess.Popen(["ip", "netns", "exec", "cli", "taskset", "-c", CPUS["TOOL"], LABTOOL, args[0], "-socks", f"127.0.0.1:{1080+client}",
                               "-target", SINK, *map(str, args[1:])], stdout=out, stderr=subprocess.DEVNULL)
         p.out = out
-        t = type("Tool", (), {"p": p, "stop": lambda s: (p.kill(), p.wait())})()
+        t = type("Tool", (), {"p": p, "stop": lambda s: (p.kill(), p.wait(), p.out.close())})()
         self.tools.append(t)
         return t
 
     @staticmethod
     def finish(t, timeout=600):
-        t.p.wait(timeout)
-        t.p.out.seek(0)
-        return json.loads(t.p.out.read().strip().splitlines()[-1])
+        try:
+            t.p.wait(timeout)
+            t.p.out.seek(0)
+            return json.loads(t.p.out.read().strip().splitlines()[-1])
+        finally:
+            try: t.p.out.close()
+            except OSError: pass
 
 
 def recovery(probes, t_fault, t_restore):

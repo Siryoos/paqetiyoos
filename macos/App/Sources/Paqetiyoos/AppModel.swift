@@ -224,6 +224,16 @@ func fmtRate(_ bps: Double) -> String { String(format: "%.2f Mbit/s", bps * 8 / 
 func fmtDur(_ s: Double) -> String {
     let i = Int(max(0, s)); return String(format: "%d:%02d:%02d", i / 3600, (i / 60) % 60, i % 60)
 }
+func fmtExpiry(_ raw: String) -> String {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let d = f.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+    guard let d else { return raw }
+    let out = DateFormatter()
+    out.dateStyle = .medium
+    out.timeStyle = .short
+    return out.string(from: d)
+}
 /// Single-quote a string for /bin/sh (`'` becomes `'\''`).
 func shq(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 func xmlEsc(_ s: String) -> String {
