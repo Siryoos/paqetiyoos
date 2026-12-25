@@ -82,7 +82,7 @@ type slot struct {
 	active  atomic.Int32
 	rttNs   atomic.Int64 // EWMA
 	fails   atomic.Int32
-	netGen  atomic.Uint64 // network generation of conn
+	netGen  atomic.Uint64                // network generation of conn
 	refusal atomic.Pointer[RefusedError] // set while state is StateRefused
 
 	Recoveries    atomic.Int64
