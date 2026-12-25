@@ -61,7 +61,7 @@ Integration commits after merge: `4aac53e` (client lock + lab refusal semantics)
 
 ## External blockers
 
-- GitLab runner `homelab-vpn-platform-ci` (61370687) offline; Homelab SSH resets at key exchange.
+- GitLab runner offline; Homelab SSH resets at key exchange.
   No shared runner enabled. Do not weaken SSH/firewall or enable public runners without owner approval.
 - Hosted macOS runner for release candidate is slow/unavailable; job cancelled twice.
 - Owner decisions still needed: dedicated production host sizing, Cloudflare token, DE1 firewall
