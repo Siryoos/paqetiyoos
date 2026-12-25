@@ -104,6 +104,9 @@ lost or restored). It does NOT change on a process restart.
 the controller. From that moment sessions are closed and new ones get status 4,
 which clients retry, until a newer state extends it. It is persisted, so it also
 ends service on a restarted node. `expires_at` stays the date that clients show.
+An older binary rejects a state file that holds `lease_until` and does not
+start: after a controller has sent one, do not roll the node back past `lease`
+without restoring the state file from before the upgrade.
 
 `allowed_exits` covers every stream type. Streams that name no exit (PTCP,
 PTCPA) and all UDP leave directly from the node, so they need an exit of kind
